@@ -2,19 +2,19 @@
 
 ## 🎯 Objectif du projet
 
-**SkyTrack** est une plateforme moderne de gestion, de surveillance et d'analyse météorologique. Elle repose sur une **architecture microservices** : le système est découpé en **6 services indépendants** (un par membre de l'équipe). Chaque service possède sa propre base de données (PostgreSQL, MongoDB ou InfluxDB) et communique avec les autres via des appels REST (OpenFeign) en échangeant uniquement des identifiants logiques.
+**SkyTrack** est une plateforme moderne de gestion, de surveillance et d'analyse météorologique. Elle repose sur une **architecture microservices** : le système est découpé en **7 services indépendants** : les 6 services initiaux (un par membre de l'équipe), auxquels s'ajoute l'**Event Service**. Chaque service possède sa propre base de données (PostgreSQL, MongoDB ou InfluxDB) et communique avec les autres via des appels REST (OpenFeign côté Spring Boot, `HttpClient` côté .NET) en échangeant uniquement des identifiants logiques.
 
 ## 🛠️ Stack technique
 
 | Couche | Technologie |
 |---|---|
 | **Frontend** | Angular 21 |
-| **Backend – User Service** | .NET (ASP.NET Core Web API) |
+| **Backend – User Service, Event Service** | .NET (ASP.NET Core Web API) |
 | **Backend – 5 autres microservices** | Spring Boot (Java) + Spring Cloud OpenFeign |
 | **Bases de données** | PostgreSQL, MongoDB, InfluxDB |
 | **Communication** | REST (JSON) ; OpenFeign côté Spring Boot, `HttpClient` côté .NET |
 
-> Le User Service est le seul microservice développé en **.NET**. Comme tous les services communiquent en **REST/JSON**, les services Spring Boot l'appellent via OpenFeign exactement comme n'importe quel autre service : le langage d'implémentation reste transparent pour les autres.
+> Le User Service et l'Event Service sont développés en **.NET**. Comme tous les services communiquent en **REST/JSON**, les services Spring Boot les appellent via OpenFeign exactement comme n'importe quel autre service, et l'Event Service appelle les autres avec `HttpClient` : le langage d'implémentation reste transparent pour les autres.
 
 ## 🔌 Ports des microservices et des bases de données
 
@@ -26,15 +26,18 @@
 | 4 | Alert & Notification Service | Spring Boot | `8083` | MongoDB | `27018` |
 | 5 | IoT Sensor Service | Spring Boot | `8084` | InfluxDB | `8086` |
 | 6 | Analytics & Preferences Service | Spring Boot | `8085` | InfluxDB (`HistoricalLog`) + MongoDB (`UserPreference`) | `8087` / `27019` |
+| 7 | Event Service | .NET | `8088` | PostgreSQL | `5434` |
 | – | Frontend (Angular 21) | Angular | `4200` | – | – |
 
 > ℹ️ Chaque service a **sa propre instance** de base. On garde les ports par défaut de chaque SGBD (PostgreSQL `5432`, MongoDB `27017`, InfluxDB `8086`) et on les incrémente quand deux services utilisent le même type de base. En Docker, les conteneurs écoutent tous sur le port par défaut et seul le port hôte change (ex. `5433:5432`).
+>
+> ⚠️ L'Event Service utilise le port API `8088` et non `8086` / `8087`, car ces deux ports sont déjà pris par l'InfluxDB de l'IoT Sensor Service (`8086`) et celui de l'Analytics & Preferences Service (`8087`).
 
 ### 🧩 Pourquoi cette répartition ?
 
 - **Autonomie** : chaque membre développe sa propre brique sans perturber le code des autres.
 - **Diversité des technologies** : le projet met en pratique trois paradigmes de bases de données très recherchés en entreprise, chacun choisi selon la nature des données :
-  - **PostgreSQL** (SQL relationnel) pour les données transactionnelles et structurées, avec relations : utilisateurs et rôles, villes et régions.
+  - **PostgreSQL** (SQL relationnel) pour les données transactionnelles et structurées, avec relations : utilisateurs et rôles, villes et régions, événements et inscriptions.
   - **MongoDB** (NoSQL orienté documents) pour les données flexibles, semi-structurées et **modifiables** : prévisions, alertes et notifications (le statut lu / non lu d'une notification change dans le temps), préférences utilisateur.
   - **InfluxDB** (Time-Series) pour les données **horodatées écrites en continu et rarement modifiées** : mesures des capteurs IoT, historiques climatiques agrégés.
 
@@ -95,20 +98,41 @@ Dans une architecture microservices pure, il n'y a **pas de clés étrangères p
   - `HistoricalLog` utilise un `cityId` (lien avec le Location Service).
   - `UserPreference` utilise un `userId` (lien avec le User Service).
 
+### 🔹 Microservice 7 : Event Service (.NET · PostgreSQL · port 8088)
+
+**Entités :** `Event` ↔ `Registration`
+
+- **Relation physique (intra-service)** : un `Event` (marathon, match, festival en plein air…) reçoit plusieurs inscriptions (`Registration`). C'est une relation **One-to-Many (1..\*)**. La table `registration` contient une colonne `event_id` qui pointe vers la table `event` (vraie clé étrangère SQL, car les deux tables sont dans la même base).
+- **Exemple** : l'événement « Marathon de Sousse » compte 120 inscriptions.
+- **Attributs proposés** :
+  - `Event` : `long Id`, `string Name`, `string Description`, `long CityId`, `long OrganizerId`, `DateTime StartDate`, `int Capacity`
+  - `Registration` : `long Id`, `long EventId`, `long UserId`, `DateTime RegisteredAt`
+- **Liens logiques (inter-services)** :
+  - `Event.CityId` indique dans quelle ville se déroule l'événement (lien avec le Location Service).
+  - `Event.OrganizerId` et `Registration.UserId` désignent l'organisateur et les participants (lien avec le User Service).
+  - L'événement utilise son `CityId` et sa date pour demander la prévision du jour J et afficher un avertissement si la météo est défavorable (lien avec le Forecast Service).
+- **Pourquoi PostgreSQL ?** Les données sont structurées et relationnelles. Il faut aussi :
+  - une **contrainte d'unicité** sur le couple (`event_id`, `user_id`), car un utilisateur ne peut pas s'inscrire deux fois au même événement ;
+  - des **transactions**, car le nombre de places est limité (`Capacity`) : le comptage des inscrits et l'ajout de la nouvelle inscription doivent se faire dans la même transaction pour ne jamais dépasser la capacité.
+
 ## 🗺️ Schéma récapitulatif des flux
 
 Les flèches indiquent le **sens des appels REST** : le service à l'origine de la flèche appelle celui qui est pointé, jamais l'inverse.
 
 ```
-[ Frontend Angular 21 :4200 ] ──REST──▶ chacun des 6 services (pas d'API Gateway)
+[ Frontend Angular 21 :4200 ] ──REST──▶ chacun des 7 services (pas d'API Gateway)
 
 
 [ Forecast :8082 ]                 ──cityId──┐
-[ Alert & Notification :8083 ]     ──cityId──┼──▶ [ Location Service :8081 ]
-[ Analytics & Preferences :8085 ]  ──cityId──┘
+[ Alert & Notification :8083 ]     ──cityId──┤
+[ Analytics & Preferences :8085 ]  ──cityId──┼──▶ [ Location Service :8081 ]
+[ Event :8088 (.NET) ]             ──cityId──┘
 
 [ Alert & Notification :8083 ]     ──userId──┐
-[ Analytics & Preferences :8085 ]  ──userId──┴──▶ [ User Service :8080 (.NET) ]
+[ Analytics & Preferences :8085 ]  ──userId──┼──▶ [ User Service :8080 (.NET) ]
+[ Event :8088 (.NET) ]             ──userId──┘
+
+[ Event :8088 (.NET) ]  ──cityId + date──▶  [ Forecast :8082 ]
 
 [ Stations météo ]  ──mesures──▶  [ IoT Sensor :8084 ]   (aucun appel vers les autres services)
 ```
@@ -120,14 +144,19 @@ Les flèches indiquent le **sens des appels REST** : le service à l'origine de 
 | Alert & Notification | User | `userId` | Retrouver l'utilisateur destinataire d'une notification |
 | Analytics & Preferences | Location | `cityId` | Associer un historique climatique à une ville |
 | Analytics & Preferences | User | `userId` | Vérifier l'utilisateur propriétaire des préférences |
+| Event | Location | `cityId` | Vérifier la ville et afficher son nom |
+| Event | User | `userId` | Vérifier l'organisateur et les participants |
+| Event | Forecast | `cityId` + `date` | Afficher la météo prévue le jour de l'événement |
 | IoT Sensor | – | – | Service autonome : reçoit et stocke les mesures des stations |
 
 > Forecast et Analytics ne s'appellent pas entre eux : ils utilisent simplement tous les deux un `cityId` qui renvoie au Location Service.
+>
+> L'Event Service est le seul service qui appelle le Forecast Service. Le Forecast Service doit donc exposer un endpoint de recherche par ville et par date (ex. `GET /api/forecasts?cityId=5&date=2026-12-14`). Si aucune prévision n'existe encore pour cette date, l'Event Service affiche simplement l'événement sans avertissement météo.
 
 ## ⚙️ Points techniques à respecter
 
-- **Type de `userId` commun** : le User Service est en .NET et les autres services en Java. L'identifiant `User.Id` est déclaré en `long` côté C#, ce qui correspond au `Long` utilisé côté Java (`userId`). Ne pas utiliser `int` ni `Guid` côté .NET, sinon les types ne correspondent plus.
-- **CORS** : il n'y a pas d'API Gateway, le frontend Angular (`http://localhost:4200`) appelle directement les 6 services. Chaque service doit donc autoriser l'origine `http://localhost:4200` :
+- **Type de `userId` commun** : le User Service est en .NET et les autres services en Java. L'identifiant `User.Id` est déclaré en `long` côté C#, ce qui correspond au `Long` utilisé côté Java (`userId`). Ne pas utiliser `int` ni `Guid` côté .NET, sinon les types ne correspondent plus. Même règle pour l'Event Service : `CityId`, `OrganizerId` et `UserId` sont des `long`.
+- **CORS** : il n'y a pas d'API Gateway, le frontend Angular (`http://localhost:4200`) appelle directement les 7 services. Chaque service doit donc autoriser l'origine `http://localhost:4200` :
   - Spring Boot : `@CrossOrigin(origins = "http://localhost:4200")` ou une configuration `WebMvcConfigurer` globale.
   - .NET : `builder.Services.AddCors(...)` puis `app.UseCors(...)` avec la même origine.
 
@@ -145,7 +174,7 @@ Les flèches indiquent le **sens des appels REST** : le service à l'origine de 
 
 ```
 skytrack/
-├── Backend/              # Microservices (User Service en .NET, les 5 autres en Spring Boot)
+├── Backend/              # Microservices (User Service et Event Service en .NET, les 5 autres en Spring Boot)
 ├── Frontend/             # Interface utilisateur (Angular 21)
 ├── Documentation/
 │   ├── Presentation/     # Supports de présentation

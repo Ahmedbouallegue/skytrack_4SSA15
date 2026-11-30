@@ -2,19 +2,19 @@
 
 ## 🎯 Objectif du projet
 
-**SkyTrack** est une plateforme moderne de gestion, de surveillance et d'analyse météorologique. Elle repose sur une **architecture microservices** : le système est découpé en **7 services indépendants** : les 6 services initiaux (un par membre de l'équipe), auxquels s'ajoute l'**Event Service**. Chaque service possède sa propre base de données (PostgreSQL, MongoDB ou InfluxDB) et communique avec les autres via des appels REST (OpenFeign côté Spring Boot, `HttpClient` côté .NET) en échangeant uniquement des identifiants logiques.
+**SkyTrack** est une plateforme moderne de gestion, de surveillance et d'analyse météorologique. Elle repose sur une **architecture microservices** : le système est découpé en **7 services indépendants** : les 6 services initiaux (un par membre de l'équipe), auxquels s'ajoute l'**Event Service**. Chaque service possède sa propre base de données (PostgreSQL, MongoDB ou InfluxDB) et communique avec les autres via des appels REST (OpenFeign) en échangeant uniquement des identifiants logiques.
 
 ## 🛠️ Stack technique
 
 | Couche | Technologie |
 |---|---|
 | **Frontend** | Angular 21 |
-| **Backend – User Service, Event Service** | .NET (ASP.NET Core Web API) |
-| **Backend – 5 autres microservices** | Spring Boot (Java) + Spring Cloud OpenFeign |
+| **Backend – User Service** | .NET (ASP.NET Core Web API) |
+| **Backend – 6 autres microservices** | Spring Boot (Java) + Spring Cloud OpenFeign |
 | **Bases de données** | PostgreSQL, MongoDB, InfluxDB |
 | **Communication** | REST (JSON) ; OpenFeign côté Spring Boot, `HttpClient` côté .NET |
 
-> Le User Service et l'Event Service sont développés en **.NET**. Comme tous les services communiquent en **REST/JSON**, les services Spring Boot les appellent via OpenFeign exactement comme n'importe quel autre service, et l'Event Service appelle les autres avec `HttpClient` : le langage d'implémentation reste transparent pour les autres.
+> Le User Service est le seul microservice développé en **.NET**. Comme tous les services communiquent en **REST/JSON**, les services Spring Boot l'appellent via OpenFeign exactement comme n'importe quel autre service : le langage d'implémentation reste transparent pour les autres.
 
 ## 🔌 Ports des microservices et des bases de données
 
@@ -26,7 +26,7 @@
 | 4 | Alert & Notification Service | Spring Boot | `8083` | MongoDB | `27018` |
 | 5 | IoT Sensor Service | Spring Boot | `8084` | InfluxDB | `8086` |
 | 6 | Analytics & Preferences Service | Spring Boot | `8085` | InfluxDB (`HistoricalLog`) + MongoDB (`UserPreference`) | `8087` / `27019` |
-| 7 | Event Service | .NET | `8088` | PostgreSQL | `5434` |
+| 7 | Event Service | Spring Boot | `8088` | PostgreSQL | `5434` |
 | – | Frontend (Angular 21) | Angular | `4200` | – | – |
 
 > ℹ️ Chaque service a **sa propre instance** de base. On garde les ports par défaut de chaque SGBD (PostgreSQL `5432`, MongoDB `27017`, InfluxDB `8086`) et on les incrémente quand deux services utilisent le même type de base. En Docker, les conteneurs écoutent tous sur le port par défaut et seul le port hôte change (ex. `5433:5432`).
@@ -98,22 +98,23 @@ Dans une architecture microservices pure, il n'y a **pas de clés étrangères p
   - `HistoricalLog` utilise un `cityId` (lien avec le Location Service).
   - `UserPreference` utilise un `userId` (lien avec le User Service).
 
-### 🔹 Microservice 7 : Event Service (.NET · PostgreSQL · port 8088)
+### 🔹 Microservice 7 : Event Service (Spring Boot · PostgreSQL · port 8088)
 
 **Entités :** `Event` ↔ `Registration`
 
 - **Relation physique (intra-service)** : un `Event` (marathon, match, festival en plein air…) reçoit plusieurs inscriptions (`Registration`). C'est une relation **One-to-Many (1..\*)**. La table `registration` contient une colonne `event_id` qui pointe vers la table `event` (vraie clé étrangère SQL, car les deux tables sont dans la même base).
 - **Exemple** : l'événement « Marathon de Sousse » compte 120 inscriptions.
 - **Attributs proposés** :
-  - `Event` : `long Id`, `string Name`, `string Description`, `long CityId`, `long OrganizerId`, `DateTime StartDate`, `int Capacity`
-  - `Registration` : `long Id`, `long EventId`, `long UserId`, `DateTime RegisteredAt`
+  - `Event` : `Long id`, `String name`, `String description`, `Long cityId`, `Long organizerId`, `LocalDateTime startDate`, `Integer capacity`
+  - `Registration` : `Long id`, `Event event` (`@ManyToOne`, colonne `event_id`), `Long userId`, `LocalDateTime registeredAt`
 - **Liens logiques (inter-services)** :
-  - `Event.CityId` indique dans quelle ville se déroule l'événement (lien avec le Location Service).
-  - `Event.OrganizerId` et `Registration.UserId` désignent l'organisateur et les participants (lien avec le User Service).
-  - L'événement utilise son `CityId` et sa date pour demander la prévision du jour J et afficher un avertissement si la météo est défavorable (lien avec le Forecast Service).
+  - `Event.cityId` indique dans quelle ville se déroule l'événement (lien avec le Location Service).
+  - `Event.organizerId` et `Registration.userId` désignent l'organisateur et les participants (lien avec le User Service).
+  - L'événement utilise son `cityId` et sa date pour demander la prévision du jour J et afficher un avertissement si la météo est défavorable (lien avec le Forecast Service).
 - **Pourquoi PostgreSQL ?** Les données sont structurées et relationnelles. Il faut aussi :
   - une **contrainte d'unicité** sur le couple (`event_id`, `user_id`), car un utilisateur ne peut pas s'inscrire deux fois au même événement ;
-  - des **transactions**, car le nombre de places est limité (`Capacity`) : le comptage des inscrits et l'ajout de la nouvelle inscription doivent se faire dans la même transaction pour ne jamais dépasser la capacité.
+  - des **transactions**, car le nombre de places est limité (`capacity`) : le comptage des inscrits et l'ajout de la nouvelle inscription doivent se faire dans la même transaction pour ne jamais dépasser la capacité.
+- **Mise en œuvre Spring Boot (JPA)** : `@OneToMany(mappedBy = "event")` côté `Event` et `@ManyToOne` + `@JoinColumn(name = "event_id")` côté `Registration` ; unicité via `@Table(uniqueConstraints = @UniqueConstraint(columnNames = {"event_id", "user_id"}))` ; méthode d'inscription annotée `@Transactional`. Les appels vers Location, User et Forecast passent par des clients OpenFeign (`@FeignClient`), comme dans les autres services Spring Boot.
 
 ## 🗺️ Schéma récapitulatif des flux
 
@@ -126,13 +127,13 @@ Les flèches indiquent le **sens des appels REST** : le service à l'origine de 
 [ Forecast :8082 ]                 ──cityId──┐
 [ Alert & Notification :8083 ]     ──cityId──┤
 [ Analytics & Preferences :8085 ]  ──cityId──┼──▶ [ Location Service :8081 ]
-[ Event :8088 (.NET) ]             ──cityId──┘
+[ Event :8088 ]                    ──cityId──┘
 
 [ Alert & Notification :8083 ]     ──userId──┐
 [ Analytics & Preferences :8085 ]  ──userId──┼──▶ [ User Service :8080 (.NET) ]
-[ Event :8088 (.NET) ]             ──userId──┘
+[ Event :8088 ]                    ──userId──┘
 
-[ Event :8088 (.NET) ]  ──cityId + date──▶  [ Forecast :8082 ]
+[ Event :8088 ]  ──cityId + date──▶  [ Forecast :8082 ]
 
 [ Stations météo ]  ──mesures──▶  [ IoT Sensor :8084 ]   (aucun appel vers les autres services)
 ```
@@ -155,7 +156,7 @@ Les flèches indiquent le **sens des appels REST** : le service à l'origine de 
 
 ## ⚙️ Points techniques à respecter
 
-- **Type de `userId` commun** : le User Service est en .NET et les autres services en Java. L'identifiant `User.Id` est déclaré en `long` côté C#, ce qui correspond au `Long` utilisé côté Java (`userId`). Ne pas utiliser `int` ni `Guid` côté .NET, sinon les types ne correspondent plus. Même règle pour l'Event Service : `CityId`, `OrganizerId` et `UserId` sont des `long`.
+- **Type de `userId` commun** : le User Service est en .NET et les autres services en Java. L'identifiant `User.Id` est déclaré en `long` côté C#, ce qui correspond au `Long` utilisé côté Java (`userId`). Ne pas utiliser `int` ni `Guid` côté .NET, sinon les types ne correspondent plus. Côté Event Service, `cityId`, `organizerId` et `userId` sont donc des `Long`.
 - **CORS** : il n'y a pas d'API Gateway, le frontend Angular (`http://localhost:4200`) appelle directement les 7 services. Chaque service doit donc autoriser l'origine `http://localhost:4200` :
   - Spring Boot : `@CrossOrigin(origins = "http://localhost:4200")` ou une configuration `WebMvcConfigurer` globale.
   - .NET : `builder.Services.AddCors(...)` puis `app.UseCors(...)` avec la même origine.
@@ -174,7 +175,7 @@ Les flèches indiquent le **sens des appels REST** : le service à l'origine de 
 
 ```
 skytrack/
-├── Backend/              # Microservices (User Service et Event Service en .NET, les 5 autres en Spring Boot)
+├── Backend/              # Microservices (User Service en .NET, les 6 autres en Spring Boot)
 ├── Frontend/             # Interface utilisateur (Angular 21)
 ├── Documentation/
 │   ├── Presentation/     # Supports de présentation

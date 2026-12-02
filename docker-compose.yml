@@ -27,6 +27,22 @@ services:
       timeout: 5s
       retries: 10
 
+  postgres-location:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: location_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-location-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d location_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   influxdb:
     image: influxdb:2.7
     ports:
@@ -126,6 +142,25 @@ services:
       - eureka
 
   # =========================
+  # LOCATION SERVICE
+  # =========================
+
+  location-service:
+    build: ./Backend/location-service
+    ports:
+      - "8081:8081"
+    environment:
+      DB_URL: jdbc:postgresql://postgres-location:5432/location_db
+      DB_USERNAME: postgres
+      DB_PASSWORD: postgres
+      EUREKA_URL: http://eureka:8761/eureka/
+    depends_on:
+      postgres-location:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+
+  # =========================
   # API GATEWAY
   # =========================
 
@@ -141,6 +176,7 @@ services:
       - event-service
       - iot-sensor-service
       - forecast-service
+      - location-service
 
 # =========================
 # PERSISTENT DATABASE VOLUMES
@@ -149,5 +185,6 @@ services:
 volumes:
   mongodb-data:
   postgres-data:
+  postgres-location-data:
   influxdb-data:
   influxdb-config:

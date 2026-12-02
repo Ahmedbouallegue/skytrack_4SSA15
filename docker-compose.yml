@@ -1,0 +1,94 @@
+services:
+
+  # =========================
+  # DATABASES
+  # =========================
+
+  mongodb:
+    image: mongo:7
+    ports:
+      - "27019:27017"
+    volumes:
+      - mongodb-data:/data/db
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: event_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d event_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # =========================
+  # EUREKA DISCOVERY SERVER
+  # =========================
+
+  eureka:
+    build: ./Backend/eureka
+    ports:
+      - "8761:8761"
+
+  # =========================
+  # ANALYTICS PREFERENCES SERVICE
+  # =========================
+
+  analytics-preferences-service:
+    build: ./Backend/analytics-preferences-service
+    ports:
+      - "8085:8085"
+    environment:
+      SPRING_MONGODB_URI: mongodb://mongodb:27017/skytrack_preferences
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka/
+    depends_on:
+      - mongodb
+      - eureka
+
+  # =========================
+  # EVENT SERVICE
+  # =========================
+
+  event-service:
+    build: ./Backend/event-service
+    ports:
+      - "8088:8088"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/event_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka/
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+
+  # =========================
+  # API GATEWAY
+  # =========================
+
+  api-gateway:
+    build: ./Backend/api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://eureka:8761/eureka/
+    depends_on:
+      - eureka
+      - analytics-preferences-service
+      - event-service
+
+# =========================
+# PERSISTENT DATABASE VOLUMES
+# =========================
+
+volumes:
+  mongodb-data:
+  postgres-data:

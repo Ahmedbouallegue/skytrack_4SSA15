@@ -63,3 +63,34 @@ mvn spring-boot:run
 ```
 
 Le service écoute sur `http://localhost:8084` et s'enregistre dans Eureka sous le nom `IOT-SENSOR-SERVICE`.
+
+## Observabilité (atelier Actuator)
+
+Équipe : Med Dhia Allagui, Yasmine Fehri, Ahmed Bouallegue, Abdallah Grissa, Yassine Wesslati, Salim Khaldi.
+
+Adaptation à SkyTrack : IoT Sensor Service (InfluxDB) joue le rôle de Job (MySQL). L'API Gateway reçoit aussi la configuration Actuator (`health`, `info`, `metrics`).
+
+| Étape | Résultat | Capture |
+|---|---|---|
+| `/actuator/health` | `UP`, composant `influx` fourni par [`InfluxHealthIndicator`](src/main/java/com/skytrack/iot/health/InfluxHealthIndicator.java) | [health-up](docs/captures/health-up.png) |
+| `/actuator/info` | Nom, version, description, base, équipe | [info](docs/captures/info.png) |
+| Dashboard Eureka, état normal | `IOT-SENSOR-SERVICE` `UP` | [eureka-up](docs/captures/eureka-up.png) |
+| Panne : `docker stop skytrack-iot-influx` | `influx` et le service `DOWN`, HTTP 503 | [health-down](docs/captures/health-down.png) |
+| Dashboard Eureka pendant la panne | `IOT-SENSOR-SERVICE` `DOWN` en moins de 30 s | [eureka-down](docs/captures/eureka-down.png) |
+| Reprise : `docker start skytrack-iot-influx` | Repasse `UP`, HTTP 200 | – |
+
+À la reprise, `/actuator/health` peut rester en 503 un peu plus longtemps que le dashboard : le composant `eureka` lit le registre en cache local (rafraîchi toutes les 30 s).
+
+**Question (`/actuator/metrics/http.server.requests`)**, mesurée après 5 appels à `/api/stations` et 1 appel à une station inconnue (404) :
+
+- `COUNT` = **10** requêtes, appels à `/actuator` compris ;
+- `MAX` = **1,058 s** (le premier appel à `/api/stations`, probablement ; `MAX` porte sur une fenêtre glissante et décroît ensuite) ;
+- `?tag=status:200` limite la mesure aux réponses 200 : `COUNT` = **10**, car la requête de métriques précédente s'est ajoutée entre-temps et la 404 est exclue (`outcome` ne contient plus que `SUCCESS`).
+
+La [capture](docs/captures/metrics-http-requests.png) a été prise plus tard, d'où des valeurs différentes (`COUNT` = 34).
+
+**Logs sans redémarrage** (`/actuator/loggers/com.skytrack.iot`), niveau `INFO` → `DEBUG` (HTTP 204) :
+
+```bash
+curl -X POST -H "Content-Type: application/json" -d '{"configuredLevel":"DEBUG"}' http://localhost:8084/actuator/loggers/com.skytrack.iot
+```

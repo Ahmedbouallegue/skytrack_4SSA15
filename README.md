@@ -163,14 +163,15 @@ _À compléter._
 
 ## 👥 Membres de l'équipe
 
-| Membre | Microservice |
-|---|---|
-| _À compléter_ | User Service |
-| _À compléter_ | Location Service |
-| _À compléter_ | Forecast Service |
-| _À compléter_ | Alert & Notification Service |
-| _À compléter_ | IoT Sensor Service |
-| _À compléter_ | Analytics & Preferences Service |
+| Membre | Module / Rôle | Entités gérées | Type de base |
+|---|---|---|---|
+| Personne 1 | Sécurité & Accès | `User`, `Role` | PostgreSQL |
+| Personne 2 | Localisation | `City`, `Region` | PostgreSQL |
+| Personne 3 | Prévisions Météo | `Forecast`, `WeatherDetail` | MongoDB |
+| Personne 4 | Alertes & Canaux | `Alert`, `Notification` | MongoDB |
+| Personne 5 | Capteurs IoT | `Station`, `SensorMeasurement` | InfluxDB |
+| Personne 6 | Statistiques Climat | `HistoricalLog`, `ClimateStatistic` | MongoDB |
+| Personne 7 | Recommandations & Préférences | `WeatherAdvice`, `UserPreference` | MongoDB / PostgreSQL |
 
 ## 🧭 Atelier : Implémentation « Eureka server »
 

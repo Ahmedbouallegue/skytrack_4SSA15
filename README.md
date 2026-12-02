@@ -176,7 +176,7 @@ Les flèches indiquent le **sens des appels REST** : le service à l'origine de 
 
 ```
 skytrack/
-├── Backend/              # Microservices (User Service en .NET, les 6 autres en Spring Boot)
+├── Backend/              # Microservices (User Service en .NET, les 6 autres en Spring Boot) + eureka, api-gateway
 ├── Frontend/             # Interface utilisateur (Angular 21)
 ├── Documentation/
 │   ├── Presentation/     # Supports de présentation
@@ -191,3 +191,156 @@ _À compléter._
 ## Utilisation
 
 _À compléter._
+
+## 👥 Membres de l'équipe
+
+| Membre | Module / Rôle | Entités gérées | Type de base |
+|---|---|---|---|
+| Personne 1 | Sécurité & Accès | `User`, `Role` | PostgreSQL |
+| Personne 2 | Localisation | `City`, `Region` | PostgreSQL |
+| Personne 3 | Prévisions Météo | `Forecast`, `WeatherDetail` | MongoDB |
+| Personne 4 | Alertes & Canaux | `Alert`, `Notification` | MongoDB |
+| Personne 5 | Capteurs IoT | `Station`, `SensorMeasurement` | InfluxDB |
+| Personne 6 | Statistiques Climat | `HistoricalLog`, `ClimateStatistic` | MongoDB |
+| Personne 7 | Recommandations & Préférences | `WeatherAdvice`, `UserPreference` | MongoDB / PostgreSQL |
+
+## 🧭 Atelier : Implémentation « Eureka server »
+
+Tous les services s'enregistrent auprès du même serveur Eureka et se retrouvent par leur nom.
+
+| Service | Technologie | Port | Nom dans Eureka | Dossier |
+|---|---|---|---|---|
+| Eureka Server | Spring Boot + Spring Cloud Netflix Eureka | `8761` | – | [Backend/eureka](Backend/eureka) |
+| Alert & Notification | Spring Boot + MongoDB | `8083` | `ALERT-NOTIFICATION-SERVICE` | [Backend/alert-notification-service](Backend/alert-notification-service) |
+| Analytics & Preferences | Spring Boot + MongoDB | `8085` | `ANALYTICS-PREFERENCES-SERVICE` | [Backend/analytics-preferences-service](Backend/analytics-preferences-service) |
+| API Gateway | Spring Cloud Gateway | `8080` | `API-GATEWAY` | [Backend/api-gateway](Backend/api-gateway) |
+
+### Lancement
+
+```bash
+# 1. Serveur Eureka (à démarrer en premier)
+cd Backend/eureka && mvn spring-boot:run
+
+# 2. Alert & Notification (MongoDB sur le port 27018)
+cd Backend/alert-notification-service && ./mvnw spring-boot:run
+
+# 3. Deuxième instance sur un autre port
+./mvnw spring-boot:run -Dspring-boot.run.arguments=--server.port=8183
+```
+
+Dashboard : http://localhost:8761
+
+### Capture du dashboard Eureka
+
+![Dashboard Eureka](Documentation/screenshots/eureka-dashboard.png)
+
+## 🩺 Atelier : Observabilité avec Spring Boot Actuator
+
+### Alert & Notification Service (Spring Boot)
+
+- Dépendance `spring-boot-starter-actuator`, endpoints exposés : `health`, `info`, `metrics`, `loggers`.
+- `management.endpoint.health.show-details=always` : détail des composants (`mongo`, `diskSpace`, `ping`, `discoveryComposite`, `alertStore`).
+- `eureka.client.healthcheck.enabled=true` : le statut de `/actuator/health` est transmis à Eureka. Si MongoDB tombe, l'instance passe **DOWN** dans le dashboard.
+- `/actuator/info` publie `info.app.*` (nom, version, description, équipe).
+- HealthIndicator personnalisé [`AlertStoreHealthIndicator`](Backend/alert-notification-service/src/main/java/com/skytrack/alertnotification/health/AlertStoreHealthIndicator.java) : composant `alertStore`, `UP` avec le nombre d'alertes et de notifications, `DOWN` si les collections MongoDB ne sont pas lisibles.
+
+| Endpoint | URL |
+|---|---|
+| Santé | http://localhost:8083/actuator/health |
+| Informations | http://localhost:8083/actuator/info |
+| Métriques | http://localhost:8083/actuator/metrics · `/actuator/metrics/http.server.requests` · `?tag=status:200` |
+| Niveau des logs | `POST http://localhost:8083/actuator/loggers/com.skytrack` avec `{"configuredLevel": "DEBUG"}` |
+
+## 🚪 Atelier n°6 : Implémentation « API Gateway »
+
+La Gateway partagée de l'équipe ([Backend/api-gateway](Backend/api-gateway), Spring Cloud Gateway WebFlux, port `8080`) est le point d'entrée unique vers les microservices. Elle est enregistrée dans Eureka sous le nom `API-GATEWAY`.
+
+> ⚠️ Sur une machine où le port `8080` est déjà pris (Oracle Database, User Service .NET…), lancer la Gateway sur un autre port : `mvn spring-boot:run -Dspring-boot.run.arguments=--server.port=8090`. Les tests et captures ci-dessous ont été faits sur le port `8090`.
+
+### Parties 1 et 2 : projet Gateway et routage statique
+
+- Dépendances `spring-cloud-starter-gateway-server-webflux` et `spring-cloud-starter-netflix-eureka-client`, annotation `@EnableDiscoveryClient`.
+- Route **statique** (URL directe, sans Eureka) : `/api/preferences/**` → `http://localhost:8085` (Analytics & Preferences).
+
+### Partie 3 : routage dynamique avec Eureka
+
+Les routes de l'Alert & Notification Service utilisent `lb://alert-notification-service` : la Gateway demande à Eureka la liste des instances et répartit la charge entre elles.
+
+| Route | Predicate | Destination |
+|---|---|---|
+| `ALERT-NOTIFICATION` | `Path=/api/alerts/**,/api/notifications/**` | `lb://alert-notification-service` |
+| `ALERT-NOTIFICATION-DOCS` | `Path=/alert-notification-service/**` + `StripPrefix=1` | `lb://alert-notification-service` |
+
+Les logs `logging.level.org.springframework.cloud.gateway=DEBUG` et `logging.level.reactor.netty.http.client=DEBUG` affichent pour chaque requête l'instance choisie (ligne `Handler is being applied: {uri=http://…:8083/api/alerts}`).
+
+![Eureka : Gateway et deux instances d'Alert & Notification](Documentation/screenshots/gateway-eureka.png)
+
+**Question 2.b : algorithme de load balancing par défaut.** Deux instances de l'Alert & Notification Service (ports `8083` et `8183`), 10 requêtes `GET /api/alerts` via la Gateway. Instances choisies :
+
+```
+8183 8083 8183 8083 8183 8083 8183 8083 8183 8083
+```
+
+Les instances sont choisies **à tour de rôle**, toujours dans le même ordre : l'algorithme par défaut de Spring Cloud LoadBalancer est le **Round Robin** (`RoundRobinLoadBalancer`). Logs : [q2b-round-robin.log](Documentation/api-gateway/q2b-round-robin.log).
+
+**Question 3 : autres algorithmes et Random pour un seul service.**
+
+| Algorithme | Principe |
+|---|---|
+| Round Robin (défaut) | chaque instance à tour de rôle |
+| Random | instance tirée au hasard à chaque requête |
+| Weighted | instances pondérées par un poids (métadonnée `weight`) |
+| Same instance preference | réutilise l'instance choisie précédemment tant qu'elle est disponible |
+| Request-based sticky session | même instance pour un client (cookie `sc-lb-instance-id`) |
+| Health-check | n'envoie qu'aux instances qui répondent à leur health check |
+| Zone preference | préfère les instances de la même zone |
+| Weighted Response Time, Zone Avoidance | stratégies historiques de Netflix Ribbon |
+
+La stratégie Random est appliquée **uniquement** à `alert-notification-service` grâce à `@LoadBalancerClient` ([loadbalancer/](Backend/api-gateway/src/main/java/com/skytrack/apigateway/loadbalancer)) :
+
+```java
+@Configuration
+@LoadBalancerClient(name = "alert-notification-service",
+        configuration = AlertNotificationLoadBalancerConfig.class)
+public class LoadBalancerConfiguration { }
+
+// Pas de @Configuration ici : sinon le scan des composants appliquerait Random à TOUS les services
+public class AlertNotificationLoadBalancerConfig {
+    @Bean
+    public ReactorLoadBalancer<ServiceInstance> randomLoadBalancer(Environment environment,
+                                                                   LoadBalancerClientFactory factory) {
+        String name = environment.getProperty(LoadBalancerClientFactory.PROPERTY_NAME);
+        return new RandomLoadBalancer(
+                factory.getLazyProvider(name, ServiceInstanceListSupplier.class), name);
+    }
+}
+```
+
+Résultat sur 20 requêtes : l'ordre n'est plus régulier et la même instance peut être choisie plusieurs fois de suite :
+
+```
+8183 8083 8083 8183 8083 8183 8083 8183 8183 8083 8183 8083 8183 8183 8183 8083 8083 8183 8083 8183
+```
+
+Logs : [q3-random.log](Documentation/api-gateway/q3-random.log). Pour revenir au Round Robin sans toucher au code : `skytrack.loadbalancer.random.enabled=false`.
+
+### Partie 4 : documentation (Swagger) et tests (Postman)
+
+- Alert & Notification Service : `springdoc-openapi-starter-webmvc-ui`, contrôleurs annotés avec `@Tag`, `@Operation` et `@ApiResponse`, et `server.forward-headers-strategy=framework` pour que Swagger affiche l'URL de la Gateway.
+- Gateway : `springdoc-openapi-starter-webflux-ui` et portail unifié `springdoc.swagger-ui.urls[0]` → `/alert-notification-service/v3/api-docs`.
+- Portail Swagger unifié : http://localhost:8080/swagger-ui.html
+
+![Portail Swagger unifié via la Gateway](Documentation/screenshots/gateway-swagger.png)
+
+Collection Postman exportée : [SkyTrack-API-Gateway.postman_collection.json](Documentation/postman/SkyTrack-API-Gateway.postman_collection.json). Toutes les requêtes passent par la Gateway (variable `gatewayUrl`), avec au moins une requête par microservice : 8 requêtes et 14 assertions, toutes réussies.
+
+| Requête | Microservice | Statut |
+|---|---|---|
+| `POST /api/alerts` | Alert & Notification | 201 |
+| `GET /api/alerts` | Alert & Notification | 200 |
+| `GET /api/alerts/{id}` | Alert & Notification | 200 |
+| `GET /api/alerts/{id}/notifications` | Alert & Notification | 200 |
+| `GET /api/notifications/unread-count?userId=1` | Alert & Notification | 200 |
+| `GET /alert-notification-service/v3/api-docs` | Alert & Notification | 200 |
+| `POST /api/preferences` | Analytics & Preferences | 201 |
+| `GET /api/preferences/1` | Analytics & Preferences | 200 |

@@ -1,0 +1,33 @@
+# Location Service + its own PostgreSQL instance (location_db on host port 5433).
+#   Only the database:   docker compose up -d location-postgres
+#   Database + service:  docker compose up -d --build
+services:
+  location-postgres:
+    image: postgres:16
+    container_name: skytrack-location-postgres
+    environment:
+      POSTGRES_DB: location_db
+      POSTGRES_USER: ${DB_USERNAME:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+    ports:
+      - "5433:5432"
+    volumes:
+      - location-postgres-data:/var/lib/postgresql/data
+
+  location-service:
+    build: .
+    container_name: skytrack-location-service
+    depends_on:
+      - location-postgres
+    ports:
+      - "8081:8081"
+    environment:
+      DB_URL: jdbc:postgresql://location-postgres:5432/location_db
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      EUREKA_URL: http://host.docker.internal:8761/eureka
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  location-postgres-data:

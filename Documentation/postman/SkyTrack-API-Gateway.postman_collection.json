@@ -1,0 +1,167 @@
+{
+  "info": {
+    "name": "Atelier API Gateway - SkyTrack",
+    "description": "Requêtes envoyées à l'API Gateway SkyTrack (atelier n°6). Chaque requête passe par la Gateway ({{gatewayUrl}}) puis est routée vers le microservice : Alert & Notification (route dynamique lb://alert-notification-service) et Analytics & Preferences (route statique http://localhost:8085).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "gatewayUrl", "value": "http://localhost:8080" },
+    { "key": "alertId", "value": "" },
+    { "key": "userId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "Alert & Notification (route dynamique)",
+      "item": [
+        {
+          "name": "Créer une alerte",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Alerte créée avec un id', () => pm.expect(body.id).to.be.a('string'));",
+                  "pm.collectionVariables.set('alertId', body.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cityId\": 1,\n  \"type\": \"STORM\",\n  \"severity\": \"HIGH\",\n  \"userIds\": [{{userId}}],\n  \"message\": \"Orage violent attendu cet après-midi\"\n}"
+            },
+            "url": "{{gatewayUrl}}/api/alerts"
+          }
+        },
+        {
+          "name": "Lister les alertes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Réponse = tableau', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "header": [], "url": "{{gatewayUrl}}/api/alerts" }
+        },
+        {
+          "name": "Récupérer une alerte par ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Bon id', () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('alertId')));"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "header": [], "url": "{{gatewayUrl}}/api/alerts/{{alertId}}" }
+        },
+        {
+          "name": "Notifications d'une alerte",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": ["pm.test('Statut 200', () => pm.response.to.have.status(200));"]
+              }
+            }
+          ],
+          "request": { "method": "GET", "header": [], "url": "{{gatewayUrl}}/api/alerts/{{alertId}}/notifications" }
+        },
+        {
+          "name": "Notifications non lues d'un utilisateur",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Compteur présent', () => pm.expect(pm.response.json()).to.have.property('unread'));"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "header": [], "url": "{{gatewayUrl}}/api/notifications/unread-count?userId={{userId}}" }
+        },
+        {
+          "name": "Documentation OpenAPI via la Gateway",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Document OpenAPI', () => pm.expect(pm.response.json()).to.have.property('openapi'));"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "header": [], "url": "{{gatewayUrl}}/alert-notification-service/v3/api-docs" }
+        }
+      ]
+    },
+    {
+      "name": "Analytics & Preferences (route statique)",
+      "item": [
+        {
+          "name": "Créer une préférence",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 201 au premier passage, erreur si la préférence de cet utilisateur existe déjà",
+                  "pm.test('Statut 201 ou préférence déjà existante', () => pm.expect(pm.response.code).to.be.oneOf([201, 409]));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"userId\": \"{{userId}}\",\n  \"temperatureUnit\": \"CELSIUS\",\n  \"language\": \"fr\",\n  \"alertsEnabled\": true\n}"
+            },
+            "url": "{{gatewayUrl}}/api/preferences"
+          }
+        },
+        {
+          "name": "Récupérer la préférence d'un utilisateur",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Statut 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Bon utilisateur', () => pm.expect(pm.response.json().userId).to.eql(pm.collectionVariables.get('userId')));"
+                ]
+              }
+            }
+          ],
+          "request": { "method": "GET", "header": [], "url": "{{gatewayUrl}}/api/preferences/{{userId}}" }
+        }
+      ]
+    }
+  ]
+}

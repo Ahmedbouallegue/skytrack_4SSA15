@@ -45,7 +45,7 @@ Swagger UI: http://localhost:8083/swagger-ui.html · Health: http://localhost:80
 
 ## Eureka & Actuator
 
-Start the Eureka server first (`Backend/eureka-server`, port 8761). The service registers as `ALERT-NOTIFICATION-SERVICE`.
+Start the Eureka server first (`Backend/eureka`, port 8761). The service registers as `ALERT-NOTIFICATION-SERVICE`.
 
 - `eureka.client.healthcheck.enabled=true`: the `/actuator/health` status is sent to Eureka, so the instance becomes **DOWN** when MongoDB is down.
 - Exposed endpoints: `/actuator/health` (with details), `/actuator/info`, `/actuator/metrics`, `/actuator/loggers`.

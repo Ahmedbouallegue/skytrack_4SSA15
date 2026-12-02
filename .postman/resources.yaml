@@ -1,0 +1,7 @@
+# Use this workspace to collaborate
+workspace:
+  id: d9aaa427-3e48-4b19-8890-e2288f0acc71
+
+localResources:
+  collections:
+    - ../Backend/api-gateway/docs/Atelier API Gateway

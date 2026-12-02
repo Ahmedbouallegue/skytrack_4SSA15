@@ -1,0 +1,4 @@
+$kind: collection
+description: ""
+variables:
+  gateway: http://localhost:8090

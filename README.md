@@ -175,7 +175,7 @@ Les flèches indiquent le **sens des appels REST** : le service à l'origine de 
 
 ```
 skytrack/
-├── Backend/              # Microservices (User Service en .NET, les 6 autres en Spring Boot) + eureka, api-gateway, meeting-service (Node.js), notification-service (Python)
+├── Backend/              # Microservices (User Service en .NET, les 6 autres en Spring Boot) + eureka, api-gateway
 ├── Frontend/             # Interface utilisateur (Angular 21)
 ├── Documentation/
 │   ├── Presentation/     # Supports de présentation
@@ -210,11 +210,9 @@ Tous les services s'enregistrent auprès du même serveur Eureka et se retrouven
 | Service | Technologie | Port | Nom dans Eureka | Dossier |
 |---|---|---|---|---|
 | Eureka Server | Spring Boot + Spring Cloud Netflix Eureka | `8761` | – | [Backend/eureka](Backend/eureka) |
-| Alert & Notification | Spring Boot | `8083` | `ALERT-NOTIFICATION-SERVICE` | [Backend/alert-notification-service](Backend/alert-notification-service) |
-| Meeting | Node.js / Express + `eureka-js-client` | `8083` (variable `PORT`) | `MEETING` | [Backend/meeting-service](Backend/meeting-service) |
-| Notification | Python / FastAPI + `py-eureka-client` | `8084` (variable `PORT`) | `NOTIFICATION` | [Backend/notification-service](Backend/notification-service) |
-
-> Meeting (port de l'atelier) et Alert & Notification (port SkyTrack) utilisent tous les deux `8083` par défaut. Pour les lancer ensemble, démarrer Meeting sur un autre port, par exemple `PORT=8093`.
+| Alert & Notification | Spring Boot + MongoDB | `8083` | `ALERT-NOTIFICATION-SERVICE` | [Backend/alert-notification-service](Backend/alert-notification-service) |
+| Analytics & Preferences | Spring Boot + MongoDB | `8085` | `ANALYTICS-PREFERENCES-SERVICE` | [Backend/analytics-preferences-service](Backend/analytics-preferences-service) |
+| API Gateway | Spring Cloud Gateway | `8080` | `API-GATEWAY` | [Backend/api-gateway](Backend/api-gateway) |
 
 ### Lancement
 
@@ -222,26 +220,16 @@ Tous les services s'enregistrent auprès du même serveur Eureka et se retrouven
 # 1. Serveur Eureka (à démarrer en premier)
 cd Backend/eureka && mvn spring-boot:run
 
-# 2. Meeting : deux instances sur deux ports
-cd Backend/meeting-service && npm install
-PORT=8083 npm start
-PORT=8093 npm start
+# 2. Alert & Notification (MongoDB sur le port 27018)
+cd Backend/alert-notification-service && ./mvnw spring-boot:run
 
-# 3. Notification
-cd Backend/notification-service
-python -m venv .venv && .venv/Scripts/pip install -r requirements.txt   # Linux/macOS : .venv/bin/pip
-PORT=8084 .venv/Scripts/python main.py
+# 3. Deuxième instance sur un autre port
+./mvnw spring-boot:run -Dspring-boot.run.arguments=--server.port=8183
 ```
 
-Vérification :
-
-- Dashboard : http://localhost:8761
-- `GET http://localhost:8083/api/meetings/hello`
-- `GET http://localhost:8084/api/notifications/hello`
+Dashboard : http://localhost:8761
 
 ### Capture du dashboard Eureka
-
-Deux instances de **MEETING** (ports 8083 et 8093) et une instance de **NOTIFICATION**, toutes `UP` :
 
 ![Dashboard Eureka](Documentation/screenshots/eureka-dashboard.png)
 
@@ -261,27 +249,6 @@ Deux instances de **MEETING** (ports 8083 et 8093) et une instance de **NOTIFICA
 | Informations | http://localhost:8083/actuator/info |
 | Métriques | http://localhost:8083/actuator/metrics · `/actuator/metrics/http.server.requests` · `?tag=status:200` |
 | Niveau des logs | `POST http://localhost:8083/actuator/loggers/com.skytrack` avec `{"configuredLevel": "DEBUG"}` |
-
-### Partie 5 : Meeting (Node.js) et Notification (Python)
-
-Les deux services exposent `GET /health` (`{"status": "UP"}`, code 200) et `GET /info` (nom et version), et déclarent ces URL dans Eureka lors de l'enregistrement :
-
-- Meeting : `healthCheckUrl` et `statusPageUrl` dans la configuration de `eureka-js-client`.
-- Notification : `health_check_url` et `status_page_url` dans `eureka_client.init_async(...)`.
-
-Le lien de chaque instance dans le dashboard ouvre `/info` :
-
-| Meeting `/info` | Notification `/info` |
-|---|---|
-| ![Meeting info](Documentation/screenshots/meeting-info.png) | ![Notification info](Documentation/screenshots/notification-info.png) |
-
-| Meeting `/health` | Notification `/health` |
-|---|---|
-| ![Meeting health](Documentation/screenshots/meeting-health.png) | ![Notification health](Documentation/screenshots/notification-health.png) |
-
-Les deux URL apparaissent dans le registre (`GET http://localhost:8761/eureka/apps/NOTIFICATION`) :
-
-![Registre NOTIFICATION](Documentation/screenshots/eureka-apps-notification.png)
 
 ## 🚪 Atelier n°6 : Implémentation « API Gateway »
 

@@ -1,0 +1,10 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="EventServiceApplication (8098)" type="SpringBootApplicationConfigurationType" factoryName="Spring Boot">
+    <module name="event-service" />
+    <option name="SPRING_BOOT_MAIN_CLASS" value="tn.esprit.eventservice.EventServiceApplication" />
+    <option name="VM_PARAMETERS" value="-Dserver.port=8098" />
+    <method v="2">
+      <option name="Make" enabled="true" />
+    </method>
+  </configuration>
+</component>

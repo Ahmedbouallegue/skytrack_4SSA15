@@ -1,6 +1,6 @@
-# Question 3 - 20 requetes GET /api/alerts via la Gateway, RandomLoadBalancer pour alert-notification-service
+﻿# Question 3 - 20 requetes GET /api/alerts via la Gateway, RandomLoadBalancer pour alert-notification-service
 # Instances : alert-notification-service sur 8083 et 8183
-# Sequence observee : 8183 8083 8083 8183 8083 8183 8083 8183 8183 8083 8183 8083 8183 8183 8183 8083 8083 8183 8083 8183 
+# Sequence observee : 8183 8083 8083 8183 8083 8183 8083 8183 8183 8083 8183 8083 8183 8183 8183 8083 8083 8183 8083 8183
 
 2026-12-02T17:59:25.666Z DEBUG 6716 --- [api-gateway] [ctor-http-nio-2] r.netty.http.client.HttpClientConnect    : [490044c7-2, L:/192.168.146.1:60777 - R:/192.168.146.1:8183] Handler is being applied: {uri=http://192.168.146.1:8183/api/alerts, method=GET}
 2026-12-02T17:59:25.806Z DEBUG 6716 --- [api-gateway] [ctor-http-nio-4] r.netty.http.client.HttpClientConnect    : [a8206295-1, L:/192.168.146.1:60780 - R:/192.168.146.1:8083] Handler is being applied: {uri=http://192.168.146.1:8083/api/alerts, method=GET}

@@ -1,0 +1,153 @@
+services:
+
+  # =========================
+  # DATABASES
+  # =========================
+
+  mongodb:
+    image: mongo:7
+    ports:
+      - "27019:27017"
+    volumes:
+      - mongodb-data:/data/db
+
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: event_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d event_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  influxdb:
+    image: influxdb:2.7
+    ports:
+      - "8086:8086"
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: skytrack-dev
+      DOCKER_INFLUXDB_INIT_ORG: skytrack
+      DOCKER_INFLUXDB_INIT_BUCKET: sensors
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: skytrack-dev-token
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+      - influxdb-config:/etc/influxdb2
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # =========================
+  # EUREKA DISCOVERY SERVER
+  # =========================
+
+  eureka:
+    build: ./Backend/eureka
+    ports:
+      - "8761:8761"
+
+  # =========================
+  # ANALYTICS PREFERENCES
+  # =========================
+
+  analytics-preferences-service:
+    build: ./Backend/analytics-preferences-service
+    ports:
+      - "8085:8085"
+    environment:
+      SPRING_MONGODB_URI: mongodb://mongodb:27017/skytrack_preferences
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka:8761/eureka/"}}}}'
+    depends_on:
+      - mongodb
+      - eureka
+
+  # =========================
+  # EVENT SERVICE
+  # =========================
+
+  event-service:
+    build: ./Backend/event-service
+    ports:
+      - "8088:8088"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/event_db
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: postgres
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka:8761/eureka/"}}}}'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+
+  # =========================
+  # IOT SENSOR SERVICE
+  # =========================
+
+  iot-sensor-service:
+    build: ./Backend/iot
+    ports:
+      - "8084:8084"
+    environment:
+      INFLUX_URL: http://influxdb:8086
+      INFLUX_TOKEN: skytrack-dev-token
+      INFLUX_ORG: skytrack
+      INFLUX_BUCKET: sensors
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka:8761/eureka/"}}}}'
+    depends_on:
+      influxdb:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+
+  # =========================
+  # FORECAST SERVICE
+  # =========================
+
+  forecast-service:
+    build: ./Backend/forecast-service
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATA_MONGODB_URI: mongodb://mongodb:27017/forecast_db?serverSelectionTimeoutMS=2000
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka:8761/eureka/"}}}}'
+    depends_on:
+      - mongodb
+      - eureka
+
+  # =========================
+  # API GATEWAY
+  # =========================
+
+  api-gateway:
+    build: ./Backend/api-gateway
+    ports:
+      - "8080:8080"
+    environment:
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka:8761/eureka/"}}}}'
+    depends_on:
+      - eureka
+      - analytics-preferences-service
+      - event-service
+      - iot-sensor-service
+      - forecast-service
+
+# =========================
+# PERSISTENT DATABASE VOLUMES
+# =========================
+
+volumes:
+  mongodb-data:
+  postgres-data:
+  influxdb-data:
+  influxdb-config:

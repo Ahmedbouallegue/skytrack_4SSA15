@@ -27,6 +27,7 @@
 | 5 | IoT Sensor Service | Spring Boot | `8084` | InfluxDB | `8086` |
 | 6 | Analytics & Preferences Service | Spring Boot | `8085` | InfluxDB (`HistoricalLog`) + MongoDB (`UserPreference`) | `8087` / `27019` |
 | 7 | Event Service | Spring Boot | `8088` | PostgreSQL | `5434` |
+| – | API Gateway | Spring Cloud Gateway | `8090` | – | – |
 | – | Frontend (Angular 21) | Angular | `4200` | – | – |
 
 > ℹ️ Chaque service a **sa propre instance** de base. On garde les ports par défaut de chaque SGBD (PostgreSQL `5432`, MongoDB `27017`, InfluxDB `8086`) et on les incrémente quand deux services utilisent le même type de base. En Docker, les conteneurs écoutent tous sur le port par défaut et seul le port hôte change (ex. `5433:5432`).
@@ -121,7 +122,7 @@ Dans une architecture microservices pure, il n'y a **pas de clés étrangères p
 Les flèches indiquent le **sens des appels REST** : le service à l'origine de la flèche appelle celui qui est pointé, jamais l'inverse.
 
 ```
-[ Frontend Angular 21 :4200 ] ──REST──▶ chacun des 7 services (pas d'API Gateway)
+[ Frontend Angular 21 :4200 ] ──REST──▶ chacun des 7 services (API Gateway :8090 disponible pour IoT, Alert et Event)
 
 
 [ Forecast :8082 ]                 ──cityId──┐
@@ -157,7 +158,7 @@ Les flèches indiquent le **sens des appels REST** : le service à l'origine de 
 ## ⚙️ Points techniques à respecter
 
 - **Type de `userId` commun** : le User Service est en .NET et les autres services en Java. L'identifiant `User.Id` est déclaré en `long` côté C#, ce qui correspond au `Long` utilisé côté Java (`userId`). Ne pas utiliser `int` ni `Guid` côté .NET, sinon les types ne correspondent plus. Côté Event Service, `cityId`, `organizerId` et `userId` sont donc des `Long`.
-- **CORS** : il n'y a pas d'API Gateway, le frontend Angular (`http://localhost:4200`) appelle directement les 7 services. Chaque service doit donc autoriser l'origine `http://localhost:4200` :
+- **CORS** : le frontend Angular (`http://localhost:4200`) appelle encore directement les 7 services (l'API Gateway ne couvre qu'IoT, Alert et Event). Chaque service doit donc autoriser l'origine `http://localhost:4200` :
   - Spring Boot : `@CrossOrigin(origins = "http://localhost:4200")` ou une configuration `WebMvcConfigurer` globale.
   - .NET : `builder.Services.AddCors(...)` puis `app.UseCors(...)` avec la même origine.
 

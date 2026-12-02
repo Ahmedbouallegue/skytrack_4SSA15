@@ -1,0 +1,14 @@
+# Question 2.b - 10 requetes GET /api/alerts via la Gateway, strategie par defaut
+# Instances : alert-notification-service sur 8083 et 8183
+# Sequence observee : 8183 8083 8183 8083 8183 8083 8183 8083 8183 8083 
+
+2026-12-02T17:58:56.692Z DEBUG 17116 --- [api-gateway] [ctor-http-nio-4] r.netty.http.client.HttpClientConnect    : [49c42692-1, L:/192.168.146.1:60756 - R:/192.168.146.1:8183] Handler is being applied: {uri=http://192.168.146.1:8183/api/alerts, method=GET}
+2026-12-02T17:58:56.964Z DEBUG 17116 --- [api-gateway] [ctor-http-nio-3] r.netty.http.client.HttpClientConnect    : [bc400a23-2, L:/192.168.146.1:60754 - R:/192.168.146.1:8083] Handler is being applied: {uri=http://192.168.146.1:8083/api/alerts, method=GET}
+2026-12-02T17:58:57.077Z DEBUG 17116 --- [api-gateway] [ctor-http-nio-4] r.netty.http.client.HttpClientConnect    : [49c42692-2, L:/192.168.146.1:60756 - R:/192.168.146.1:8183] Handler is being applied: {uri=http://192.168.146.1:8183/api/alerts, method=GET}
+2026-12-02T17:58:57.161Z DEBUG 17116 --- [api-gateway] [ctor-http-nio-3] r.netty.http.client.HttpClientConnect    : [bc400a23-3, L:/192.168.146.1:60754 - R:/192.168.146.1:8083] Handler is being applied: {uri=http://192.168.146.1:8083/api/alerts, method=GET}
+2026-12-02T17:58:57.295Z DEBUG 17116 --- [api-gateway] [ctor-http-nio-4] r.netty.http.client.HttpClientConnect    : [49c42692-3, L:/192.168.146.1:60756 - R:/192.168.146.1:8183] Handler is being applied: {uri=http://192.168.146.1:8183/api/alerts, method=GET}
+2026-12-02T17:58:57.377Z DEBUG 17116 --- [api-gateway] [ctor-http-nio-3] r.netty.http.client.HttpClientConnect    : [bc400a23-4, L:/192.168.146.1:60754 - R:/192.168.146.1:8083] Handler is being applied: {uri=http://192.168.146.1:8083/api/alerts, method=GET}
+2026-12-02T17:58:57.497Z DEBUG 17116 --- [api-gateway] [ctor-http-nio-4] r.netty.http.client.HttpClientConnect    : [49c42692-4, L:/192.168.146.1:60756 - R:/192.168.146.1:8183] Handler is being applied: {uri=http://192.168.146.1:8183/api/alerts, method=GET}
+2026-12-02T17:58:57.589Z DEBUG 17116 --- [api-gateway] [ctor-http-nio-3] r.netty.http.client.HttpClientConnect    : [bc400a23-5, L:/192.168.146.1:60754 - R:/192.168.146.1:8083] Handler is being applied: {uri=http://192.168.146.1:8083/api/alerts, method=GET}
+2026-12-02T17:58:57.713Z DEBUG 17116 --- [api-gateway] [ctor-http-nio-4] r.netty.http.client.HttpClientConnect    : [49c42692-5, L:/192.168.146.1:60756 - R:/192.168.146.1:8183] Handler is being applied: {uri=http://192.168.146.1:8183/api/alerts, method=GET}
+2026-12-02T17:58:57.872Z DEBUG 17116 --- [api-gateway] [ctor-http-nio-3] r.netty.http.client.HttpClientConnect    : [bc400a23-6, L:/192.168.146.1:60754 - R:/192.168.146.1:8083] Handler is being applied: {uri=http://192.168.146.1:8083/api/alerts, method=GET}

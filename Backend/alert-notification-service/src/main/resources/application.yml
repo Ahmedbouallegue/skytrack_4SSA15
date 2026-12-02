@@ -32,11 +32,39 @@ skytrack:
   remote-checks:
     enabled: ${REMOTE_CHECKS_ENABLED:true}
 
+# Eureka registration (atelier "Implementation Eureka server")
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka}
+    register-with-eureka: true
+    fetch-registry: true
+    # Send the /actuator/health status to Eureka (DOWN when MongoDB is down)
+    healthcheck:
+      enabled: true
+  instance:
+    prefer-ip-address: true
+
+# Spring Boot Actuator (atelier "Observabilite avec Spring Boot Actuator")
 management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        include: health,info,metrics,loggers
+  endpoint:
+    health:
+      show-details: always
+  info:
+    env:
+      enabled: true
+
+# Content of /actuator/info
+info:
+  app:
+    name: alert-notification-service
+    version: 0.0.1
+    description: Microservice de gestion des alertes et notifications SkyTrack
+    team: SkyTrack
 
 springdoc:
   swagger-ui:

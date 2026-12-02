@@ -145,7 +145,7 @@ Les flèches indiquent le **sens des appels REST** : le service à l'origine de 
 
 ```
 skytrack/
-├── Backend/              # Microservices (User Service en .NET, les 5 autres en Spring Boot)
+├── Backend/              # Microservices + eureka-server, meeting-service (Node.js), notification-service (Python)
 ├── Frontend/             # Interface utilisateur (Angular 21)
 ├── Documentation/
 │   ├── Presentation/     # Supports de présentation
@@ -160,3 +160,94 @@ _À compléter._
 ## Utilisation
 
 _À compléter._
+
+## 👥 Membres de l'équipe
+
+| Membre | Microservice |
+|---|---|
+| _À compléter_ | User Service |
+| _À compléter_ | Location Service |
+| _À compléter_ | Forecast Service |
+| _À compléter_ | Alert & Notification Service |
+| _À compléter_ | IoT Sensor Service |
+| _À compléter_ | Analytics & Preferences Service |
+
+## 🧭 Atelier : Implémentation « Eureka server »
+
+Tous les services s'enregistrent auprès du même serveur Eureka et se retrouvent par leur nom.
+
+| Service | Technologie | Port | Nom dans Eureka | Dossier |
+|---|---|---|---|---|
+| Eureka Server | Spring Boot 3.5 + Spring Cloud 2025.0 | `8761` | – | [Backend/eureka-server](Backend/eureka-server) |
+| Alert & Notification | Spring Boot | `8083` | `ALERT-NOTIFICATION-SERVICE` | [Backend/alert-notification-service](Backend/alert-notification-service) |
+| Meeting | Node.js / Express + `eureka-js-client` | `8083` (variable `PORT`) | `MEETING` | [Backend/meeting-service](Backend/meeting-service) |
+| Notification | Python / FastAPI + `py-eureka-client` | `8084` (variable `PORT`) | `NOTIFICATION` | [Backend/notification-service](Backend/notification-service) |
+
+> Meeting (port de l'atelier) et Alert & Notification (port SkyTrack) utilisent tous les deux `8083` par défaut. Pour les lancer ensemble, démarrer Meeting sur un autre port, par exemple `PORT=8093`.
+
+### Lancement
+
+```bash
+# 1. Serveur Eureka (à démarrer en premier)
+cd Backend/eureka-server && ./mvnw spring-boot:run
+
+# 2. Meeting : deux instances sur deux ports
+cd Backend/meeting-service && npm install
+PORT=8083 npm start
+PORT=8093 npm start
+
+# 3. Notification
+cd Backend/notification-service
+python -m venv .venv && .venv/Scripts/pip install -r requirements.txt   # Linux/macOS : .venv/bin/pip
+PORT=8084 .venv/Scripts/python main.py
+```
+
+Vérification :
+
+- Dashboard : http://localhost:8761
+- `GET http://localhost:8083/api/meetings/hello`
+- `GET http://localhost:8084/api/notifications/hello`
+
+### Capture du dashboard Eureka
+
+Deux instances de **MEETING** (ports 8083 et 8093) et une instance de **NOTIFICATION**, toutes `UP` :
+
+![Dashboard Eureka](Documentation/screenshots/eureka-dashboard.png)
+
+## 🩺 Atelier : Observabilité avec Spring Boot Actuator
+
+### Alert & Notification Service (Spring Boot)
+
+- Dépendance `spring-boot-starter-actuator`, endpoints exposés : `health`, `info`, `metrics`, `loggers`.
+- `management.endpoint.health.show-details=always` : détail des composants (`mongo`, `diskSpace`, `ping`, `discoveryComposite`, `alertStore`).
+- `eureka.client.healthcheck.enabled=true` : le statut de `/actuator/health` est transmis à Eureka. Si MongoDB tombe, l'instance passe **DOWN** dans le dashboard.
+- `/actuator/info` publie `info.app.*` (nom, version, description, équipe).
+- HealthIndicator personnalisé [`AlertStoreHealthIndicator`](Backend/alert-notification-service/src/main/java/com/skytrack/alertnotification/health/AlertStoreHealthIndicator.java) : composant `alertStore`, `UP` avec le nombre d'alertes et de notifications, `DOWN` si les collections MongoDB ne sont pas lisibles.
+
+| Endpoint | URL |
+|---|---|
+| Santé | http://localhost:8083/actuator/health |
+| Informations | http://localhost:8083/actuator/info |
+| Métriques | http://localhost:8083/actuator/metrics · `/actuator/metrics/http.server.requests` · `?tag=status:200` |
+| Niveau des logs | `POST http://localhost:8083/actuator/loggers/com.skytrack` avec `{"configuredLevel": "DEBUG"}` |
+
+### Partie 5 : Meeting (Node.js) et Notification (Python)
+
+Les deux services exposent `GET /health` (`{"status": "UP"}`, code 200) et `GET /info` (nom et version), et déclarent ces URL dans Eureka lors de l'enregistrement :
+
+- Meeting : `healthCheckUrl` et `statusPageUrl` dans la configuration de `eureka-js-client`.
+- Notification : `health_check_url` et `status_page_url` dans `eureka_client.init_async(...)`.
+
+Le lien de chaque instance dans le dashboard ouvre `/info` :
+
+| Meeting `/info` | Notification `/info` |
+|---|---|
+| ![Meeting info](Documentation/screenshots/meeting-info.png) | ![Notification info](Documentation/screenshots/notification-info.png) |
+
+| Meeting `/health` | Notification `/health` |
+|---|---|
+| ![Meeting health](Documentation/screenshots/meeting-health.png) | ![Notification health](Documentation/screenshots/notification-health.png) |
+
+Les deux URL apparaissent dans le registre (`GET http://localhost:8761/eureka/apps/NOTIFICATION`) :
+
+![Registre NOTIFICATION](Documentation/screenshots/eureka-apps-notification.png)

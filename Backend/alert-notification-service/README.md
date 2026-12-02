@@ -41,6 +41,21 @@ Swagger UI: http://localhost:8083/swagger-ui.html · Health: http://localhost:80
 | `USER_SERVICE_URL` | `http://localhost:8080` |
 | `REMOTE_CHECKS_ENABLED` | `true` |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` (comma-separated) |
+| `EUREKA_URL` | `http://localhost:8761/eureka` |
+
+## Eureka & Actuator
+
+Start the Eureka server first (`Backend/eureka-server`, port 8761). The service registers as `ALERT-NOTIFICATION-SERVICE`.
+
+- `eureka.client.healthcheck.enabled=true`: the `/actuator/health` status is sent to Eureka, so the instance becomes **DOWN** when MongoDB is down.
+- Exposed endpoints: `/actuator/health` (with details), `/actuator/info`, `/actuator/metrics`, `/actuator/loggers`.
+- Custom health indicator `alertStore` ([AlertStoreHealthIndicator](src/main/java/com/skytrack/alertnotification/health/AlertStoreHealthIndicator.java)): alert and notification counts, DOWN when MongoDB cannot be read.
+
+Change a log level without restarting:
+
+```bash
+curl -X POST http://localhost:8083/actuator/loggers/com.skytrack -H "Content-Type: application/json" -d '{"configuredLevel":"DEBUG"}'
+```
 
 ## API
 

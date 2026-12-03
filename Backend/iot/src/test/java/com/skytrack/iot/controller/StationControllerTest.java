@@ -2,8 +2,10 @@ package com.skytrack.iot.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
@@ -15,17 +17,22 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.AmqpConnectException;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.influxdb.exceptions.InfluxException;
 import com.skytrack.iot.entity.Station;
+import com.skytrack.iot.producer.SensorProducer;
 import com.skytrack.iot.repository.SensorRepository;
 
 @WebMvcTest(StationController.class)
+@Import(SensorProducer.class)
 class StationControllerTest {
 
     private static final String VALID = "{\"temperature\":21.5,\"humidity\":60,\"rainfall\":0}";
@@ -35,6 +42,9 @@ class StationControllerTest {
 
     @MockBean
     private SensorRepository repository;
+
+    @MockBean
+    private RabbitTemplate rabbitTemplate;
 
     @BeforeEach
     void station() {
@@ -63,6 +73,21 @@ class StationControllerTest {
         expect(400, postJson("/api/stations/1/measurements", VALID.replace("21.5", "\"NaN\"")));
         expect(404, postJson("/api/stations/9/measurements", VALID));
         verify(repository, never()).saveMeasurement(any());
+        verifyNoInteractions(rabbitTemplate);
+    }
+
+    @Test
+    void publishesMeasurement() throws Exception {
+        expect(201, postJson("/api/stations/1/measurements", VALID));
+        verify(rabbitTemplate).convertAndSend("sensorQueue", (Object) "New measurement: Temperature = 21.5°C");
+    }
+
+    @Test
+    void keepsMeasurementWhenRabbitIsDown() throws Exception {
+        doThrow(new AmqpConnectException(new java.net.ConnectException()))
+                .when(rabbitTemplate).convertAndSend(any(String.class), any(Object.class));
+        expect(201, postJson("/api/stations/1/measurements", VALID));
+        verify(repository).saveMeasurement(any());
     }
 
     @Test

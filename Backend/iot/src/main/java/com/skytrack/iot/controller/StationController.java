@@ -17,6 +17,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import com.skytrack.iot.entity.SensorMeasurement;
 import com.skytrack.iot.entity.Station;
+import com.skytrack.iot.producer.SensorProducer;
 import com.skytrack.iot.repository.SensorRepository;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -31,9 +32,11 @@ import jakarta.validation.constraints.Pattern;
 public class StationController {
 
     private final SensorRepository repository;
+    private final SensorProducer producer;
 
-    public StationController(SensorRepository repository) {
+    public StationController(SensorRepository repository, SensorProducer producer) {
         this.repository = repository;
+        this.producer = producer;
     }
 
     @Operation(summary = "Lister les stations")
@@ -79,6 +82,7 @@ public class StationController {
             measurement.setTimestamp(Instant.now());
         }
         repository.saveMeasurement(measurement);
+        producer.sendMessage("New measurement: Temperature = " + measurement.getTemperature() + "°C");
         return measurement;
     }
 

@@ -1,0 +1,53 @@
+services:
+  influxdb:
+    image: influxdb:2.7
+    ports:
+      - "8086:8086"
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: skytrack-dev
+      DOCKER_INFLUXDB_INIT_ORG: skytrack
+      DOCKER_INFLUXDB_INIT_BUCKET: sensors
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: skytrack-dev-token
+    volumes:
+      - influxdb-data:/var/lib/influxdb2
+      - influxdb-config:/etc/influxdb2
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  eureka:
+    build: ./Backend/eureka-server
+    ports:
+      - "8761:8761"
+
+  iot-sensor-service:
+    build: ./Backend/iot
+    ports:
+      - "8084:8084"
+    environment:
+      INFLUX_URL: http://influxdb:8086
+      # JSON keeps the case-sensitive defaultZone key
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka:8761/eureka/"}}}}'
+    depends_on:
+      influxdb:
+        condition: service_healthy
+      eureka:
+        condition: service_started
+
+  api-gateway:
+    build: ./Backend/api-gateway
+    ports:
+      - "8090:8090"
+    environment:
+      SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka:8761/eureka/"}}}}'
+    depends_on:
+      - eureka
+      - iot-sensor-service
+
+volumes:
+  influxdb-data:
+  influxdb-config:

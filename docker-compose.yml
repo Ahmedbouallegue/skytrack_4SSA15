@@ -161,6 +161,26 @@ services:
         condition: service_started
 
   # =========================
+  # ALERT NOTIFICATION SERVICE
+  # =========================
+
+  alert-notification-service:
+    build: ./Backend/alert-notification-service
+    ports:
+      - "8083:8083"
+    environment:
+      MONGODB_URI: mongodb://mongodb:27017/skytrack_alerts
+      EUREKA_URL: http://eureka:8761/eureka/
+      LOCATION_SERVICE_URL: http://location-service:8081
+      USER_SERVICE_URL: http://api-gateway:8080
+      REMOTE_CHECKS_ENABLED: "true"
+      CORS_ALLOWED_ORIGINS: http://localhost:4200
+    depends_on:
+      - mongodb
+      - eureka
+      - location-service
+
+  # =========================
   # API GATEWAY
   # =========================
 
@@ -177,6 +197,7 @@ services:
       - iot-sensor-service
       - forecast-service
       - location-service
+      - alert-notification-service
 
 # =========================
 # PERSISTENT DATABASE VOLUMES

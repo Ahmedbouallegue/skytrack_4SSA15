@@ -1,0 +1,92 @@
+<st-page-header heading="Villes et régions" sub="Référentiel partagé : les autres services n’utilisent que le cityId.">
+  <button class="btn btn-light" type="button" (click)="openRegion(regionModal)"><i class="bi bi-map" aria-hidden="true"></i>Nouvelle région</button>
+  <button class="btn btn-primary" type="button" (click)="openCity(cityModal)"><i class="bi bi-plus-lg" aria-hidden="true"></i>Nouvelle ville</button>
+</st-page-header>
+
+<div class="row g-4">
+  <div class="col-xl-4">
+    <section class="card" aria-labelledby="reg-title">
+      <div class="card-header">
+        <div><h2 class="section-title" id="reg-title">Régions</h2><p class="card-sub">Une ville appartient à une seule région (N..1)</p></div>
+        <div class="filter-bar"><div class="search-wrap">
+          <i class="bi bi-search" aria-hidden="true"></i>
+          <label class="visually-hidden" for="country">Filtrer par pays</label>
+          <input #co class="form-control" id="country" type="search" placeholder="Pays exact…" (change)="country = co.value.trim(); loadRegions()">
+        </div></div>
+      </div>
+      <div class="list-flush">
+        <div class="list-row">
+          <button type="button" class="btn btn-ghost flex-grow-1 text-start" [attr.aria-pressed]="!selected()" (click)="select(null)">Toutes les régions</button>
+        </div>
+        @for (r of regions(); track r.id) {
+          <div class="list-row" [class.bg-body-tertiary]="selected()?.id === r.id">
+            <button type="button" class="btn btn-ghost flex-grow-1 text-start" [attr.aria-pressed]="selected()?.id === r.id" (click)="select(r.id)">
+              <span class="cell-main d-block">{{ r.name }}</span><span class="cell-sub">{{ r.country }} · id <span class="id-chip">{{ r.id }}</span></span>
+            </button>
+            <button type="button" class="btn btn-sm btn-light btn-icon" [attr.aria-label]="'Modifier ' + r.name" (click)="openRegion(regionModal, r.id)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+            <button type="button" class="btn btn-sm btn-danger-soft btn-icon" [attr.aria-label]="'Supprimer ' + r.name" (click)="askDelete(deleteModal, 'region', r)"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+          </div>
+        } @empty {
+          <st-empty-state label="Aucune région" [failed]="regionsFailed()" />
+        }
+      </div>
+    </section>
+  </div>
+  <div class="col-xl-8">
+    <section class="card table-card" aria-labelledby="city-title">
+      <div class="card-header">
+        <div><h2 class="section-title" id="city-title">Villes</h2><p class="card-sub">{{ selected()?.name ?? 'Toutes les régions' }}</p></div>
+        <div class="filter-bar"><div class="search-wrap">
+          <i class="bi bi-search" aria-hidden="true"></i>
+          <label class="visually-hidden" for="q">Rechercher une ville</label>
+          <input #q class="form-control" id="q" type="search" placeholder="Rechercher une ville…" (change)="name = q.value.trim(); loadCities()">
+        </div></div>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-hover">
+          <thead><tr><th scope="col">ID</th><th scope="col">Ville</th><th scope="col">Région</th><th scope="col" class="num">Latitude</th><th scope="col" class="num">Longitude</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+          <tbody>
+            @for (c of cities(); track c.id) {
+              <tr>
+                <td><span class="id-chip">{{ c.id }}</span></td>
+                <td class="cell-main">{{ c.name }}</td>
+                <td><span class="badge-soft">{{ c.regionName }}</span></td>
+                <td class="num font-mono small">{{ c.latitude | number: '1.4-4' }}</td>
+                <td class="num font-mono small">{{ c.longitude | number: '1.4-4' }}</td>
+                <td class="text-end text-nowrap">
+                  <button type="button" class="btn btn-sm btn-light btn-icon" [attr.aria-label]="'Modifier ' + c.name" (click)="openCity(cityModal, c.id)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                  <button type="button" class="btn btn-sm btn-danger-soft btn-icon" [attr.aria-label]="'Supprimer ' + c.name" (click)="askDelete(deleteModal, 'city', c)"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        @if (!cities().length) { <st-empty-state label="Aucune ville" [failed]="citiesFailed()" /> }
+      </div>
+    </section>
+  </div>
+</div>
+
+<st-modal #regionModal [formGroup]="regionForm" [heading]="editId() === null ? 'Nouvelle région' : 'Modifier la région'" [action]="saveRegion" (done)="load()">
+  <div class="row g-3">
+    <div class="col-sm-6"><label class="form-label" for="r-name">Nom</label><input class="form-control" id="r-name" formControlName="name" maxlength="120" required><div class="invalid-feedback">Le nom est obligatoire.</div></div>
+    <div class="col-sm-6"><label class="form-label" for="r-country">Pays</label><input class="form-control" id="r-country" formControlName="country" maxlength="120" required><div class="invalid-feedback">Le pays est obligatoire.</div></div>
+  </div>
+</st-modal>
+
+<st-modal #cityModal [formGroup]="cityForm" [heading]="editId() === null ? 'Nouvelle ville' : 'Modifier la ville'" [action]="saveCity" (done)="load()">
+  <div class="row g-3">
+    <div class="col-sm-7"><label class="form-label" for="c-name">Nom</label><input class="form-control" id="c-name" formControlName="name" maxlength="120" required><div class="invalid-feedback">Le nom est obligatoire.</div></div>
+    <div class="col-sm-5"><label class="form-label" for="c-region">Région</label>
+      <select class="form-select" id="c-region" formControlName="regionId" required>
+        <option [ngValue]="null">Choisir…</option>
+        @for (r of allRegions(); track r.id) { <option [ngValue]="r.id">{{ r.name }}</option> }
+      </select><div class="invalid-feedback">Choisissez une région.</div></div>
+    <div class="col-6"><label class="form-label" for="c-lat">Latitude</label><input class="form-control" id="c-lat" formControlName="latitude" type="number" step="any" min="-90" max="90" required><div class="invalid-feedback">Entre −90 et 90.</div></div>
+    <div class="col-6"><label class="form-label" for="c-lon">Longitude</label><input class="form-control" id="c-lon" formControlName="longitude" type="number" step="any" min="-180" max="180" required><div class="invalid-feedback">Entre −180 et 180.</div></div>
+  </div>
+</st-modal>
+
+<st-modal #deleteModal heading="Supprimer ?" submitLabel="Supprimer" [danger]="true" [action]="confirmDelete" (done)="deleted()">
+  <p class="mb-0">{{ toDelete().name }} : cette action est définitive.</p>
+</st-modal>

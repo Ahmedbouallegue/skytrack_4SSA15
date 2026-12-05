@@ -1,0 +1,62 @@
+{
+  "/api": {
+    "target": "http://localhost:8080",
+    "secure": false
+  },
+  "/health/gateway": {
+    "target": "http://localhost:8080",
+    "secure": false,
+    "pathRewrite": {
+      "^/health/gateway": "/actuator/health"
+    }
+  },
+  "/health/location": {
+    "target": "http://localhost:8081",
+    "secure": false,
+    "pathRewrite": {
+      "^/health/location": "/actuator/health"
+    }
+  },
+  "/health/forecast": {
+    "target": "http://localhost:8082",
+    "secure": false,
+    "pathRewrite": {
+      "^/health/forecast": "/actuator/health"
+    }
+  },
+  "/health/alert": {
+    "target": "http://localhost:8083",
+    "secure": false,
+    "pathRewrite": {
+      "^/health/alert": "/actuator/health"
+    }
+  },
+  "/health/iot": {
+    "target": "http://localhost:8084",
+    "secure": false,
+    "pathRewrite": {
+      "^/health/iot": "/actuator/health"
+    }
+  },
+  "/health/analytics": {
+    "target": "http://localhost:8085",
+    "secure": false,
+    "pathRewrite": {
+      "^/health/analytics": "/actuator/health"
+    }
+  },
+  "/health/event": {
+    "target": "http://localhost:8088",
+    "secure": false,
+    "pathRewrite": {
+      "^/health/event": "/actuator/health"
+    }
+  },
+  "/health/eureka": {
+    "target": "http://localhost:8761",
+    "secure": false,
+    "pathRewrite": {
+      "^/health/eureka": "/actuator/health"
+    }
+  }
+}

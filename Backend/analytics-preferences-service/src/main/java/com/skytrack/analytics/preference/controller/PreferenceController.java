@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import java.util.List;
+import org.springframework.web.bind.annotation.DeleteMapping;
 
 @RestController
 @RequestMapping("/api/preferences")
@@ -23,6 +25,10 @@ public class PreferenceController {
         this.preferenceService = preferenceService;
     }
 
+    @GetMapping
+    public ResponseEntity<List<UserPreference>> getAllPreferences() {
+        return ResponseEntity.ok(preferenceService.getAllPreferences());
+    }
     @GetMapping("/{userId}")
     public ResponseEntity<UserPreference> getByUserId(@PathVariable String userId) {
         return ResponseEntity.ok(preferenceService.getByUserId(userId));
@@ -38,5 +44,10 @@ public class PreferenceController {
             @PathVariable String userId,
             @RequestBody UserPreference preference) {
         return ResponseEntity.ok(preferenceService.update(userId, preference));
+    }
+    @DeleteMapping("/{userId}")
+    public ResponseEntity<Void> delete(@PathVariable String userId) {
+        preferenceService.delete(userId);
+        return ResponseEntity.noContent().build();
     }
 }

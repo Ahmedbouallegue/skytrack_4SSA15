@@ -1,3 +1,4 @@
+
 services:
 
   # =========================
@@ -190,6 +191,7 @@ services:
       - "8080:8080"
     environment:
       SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka:8761/eureka/"}}}}'
+      EUREKA_HEALTH_URL: http://eureka:8761
     depends_on:
       - eureka
       - analytics-preferences-service

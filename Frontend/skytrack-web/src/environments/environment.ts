@@ -1,5 +1,4 @@
-// URLs relatives : proxy.conf.json redirige /api vers l'API Gateway (:8080) et /health/* vers chaque
-// service, car la gateway, Forecast et Analytics n'ont pas de configuration CORS.
+// Toutes les requêtes passent par l'API Gateway.
 export const environment = {
   api: {
     location: '/api',

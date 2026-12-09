@@ -1,0 +1,67 @@
+<st-page-header heading="Prévisions" sub="Bulletins météo par ville et leurs détails atmosphériques.">
+  <button class="btn btn-primary" type="button" (click)="open(formModal)"><i class="bi bi-plus-lg" aria-hidden="true"></i>Nouvelle prévision</button>
+</st-page-header>
+
+<section class="card table-card" aria-labelledby="list-title">
+  <div class="card-header">
+    <h2 class="visually-hidden" id="list-title">Liste des prévisions</h2>
+    <div class="filter-bar w-100">
+      <label class="visually-hidden" for="f-city">Ville</label>
+      <select #fc class="form-select" id="f-city" (change)="cityId = fc.value; load()">
+        <option value="">Toutes les villes</option>
+        @for (c of cities(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }
+      </select>
+      <label class="visually-hidden" for="f-date">Date</label>
+      <input #fd class="form-control" id="f-date" type="date" (change)="date = fd.value; load()">
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover">
+      <thead><tr><th scope="col">Ville</th><th scope="col">Date</th><th scope="col">Résumé</th><th scope="col" class="num">Temp.</th><th scope="col" class="num">Humidité</th><th scope="col" class="num">Vent</th><th scope="col" class="num">Pression</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>
+        @for (f of list(); track f.id) {
+          <tr>
+            <td><div class="cell-main">{{ cityName(f.cityId) }}</div><div class="cell-sub">cityId <span class="id-chip">{{ f.cityId }}</span></div></td>
+            <td class="text-nowrap">{{ f.date | date: 'd MMM y' }}</td>
+            <td>{{ f.summary }}</td>
+            <td class="num">{{ f.weatherDetail.temperature | number: '1.0-1' }} °C</td>
+            <td class="num">{{ f.weatherDetail.humidity | number: '1.0-1' }} %</td>
+            <td class="num">{{ f.weatherDetail.windSpeed | number: '1.0-1' }} km/h</td>
+            <td class="num">{{ f.weatherDetail.pressure | number: '1.0-1' }} hPa</td>
+            <td class="text-end text-nowrap">
+              <button type="button" class="btn btn-sm btn-light btn-icon" aria-label="Modifier la prévision" (click)="open(formModal, f.id)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+              <button type="button" class="btn btn-sm btn-danger-soft btn-icon" aria-label="Supprimer la prévision" (click)="askDelete(deleteModal, f.id)"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    @if (!list().length) { <st-empty-state label="Aucune prévision trouvée" [failed]="failed()" /> }
+  </div>
+</section>
+
+<st-modal #formModal [formGroup]="form" [heading]="editId() === null ? 'Nouvelle prévision' : 'Modifier la prévision'" [action]="save" (done)="load()">
+  <div class="fieldset-title">Prévision</div>
+  <div class="row g-3 mb-4">
+    <div class="col-md-6"><label class="form-label" for="m-city">ID de la ville</label>
+      <input class="form-control" id="m-city" formControlName="cityId" type="number" min="1" list="m-cities" required>
+      <datalist id="m-cities">@for (c of cities(); track c.id) { <option [value]="c.id">{{ c.name }}</option> }</datalist>
+      <div class="invalid-feedback">Choisissez une ville.</div></div>
+    <div class="col-md-6"><label class="form-label" for="m-date">Date</label><input class="form-control" id="m-date" formControlName="date" type="date" required><div class="invalid-feedback">Indiquez une date.</div></div>
+    <div class="col-12"><label class="form-label" for="m-summary">Résumé</label>
+      <input class="form-control" id="m-summary" formControlName="summary" list="summaries" maxlength="80" placeholder="ex. Partiellement nuageux" required>
+      <datalist id="summaries"><option value="Ensoleillé"></option><option value="Partiellement nuageux"></option><option value="Nuageux"></option><option value="Averses"></option><option value="Pluie légère"></option><option value="Orageux"></option><option value="Vent de sable"></option></datalist>
+      <div class="invalid-feedback">Le résumé est obligatoire.</div></div>
+  </div>
+  <div class="fieldset-title">Détails météo <span class="badge-soft">WeatherDetail · embarqué</span></div>
+  <div class="row g-3" formGroupName="weatherDetail">
+    <div class="col-6"><label class="form-label" for="m-temp">Température (°C)</label><input class="form-control" id="m-temp" formControlName="temperature" type="number" step="any" min="-90" max="60" required><div class="invalid-feedback">Entre −90 et 60 °C.</div></div>
+    <div class="col-6"><label class="form-label" for="m-hum">Humidité (%)</label><input class="form-control" id="m-hum" formControlName="humidity" type="number" step="any" min="0" max="100" required><div class="invalid-feedback">Entre 0 et 100 %.</div></div>
+    <div class="col-6"><label class="form-label" for="m-wind">Vent (km/h)</label><input class="form-control" id="m-wind" formControlName="windSpeed" type="number" step="any" min="0" required><div class="invalid-feedback">Valeur invalide.</div></div>
+    <div class="col-6"><label class="form-label" for="m-press">Pression (hPa)</label><input class="form-control" id="m-press" formControlName="pressure" type="number" step="any" min="0.1" required><div class="invalid-feedback">Valeur positive.</div></div>
+  </div>
+</st-modal>
+
+<st-modal #deleteModal heading="Supprimer cette prévision ?" submitLabel="Supprimer" [danger]="true" [action]="confirmDelete" (done)="load()">
+  <p class="mb-0">Cette action est définitive.</p>
+</st-modal>

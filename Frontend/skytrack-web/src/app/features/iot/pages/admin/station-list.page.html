@@ -1,0 +1,70 @@
+<st-page-header heading="Stations IoT" sub="Mesures envoyées par les stations et stockées dans InfluxDB.">
+  <button class="btn btn-light" type="button" (click)="load()"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Actualiser</button>
+  <button class="btn btn-primary" type="button" (click)="openStation(stationModal)"><i class="bi bi-plus-lg" aria-hidden="true"></i>Nouvelle station</button>
+</st-page-header>
+
+<h2 class="visually-hidden">Stations</h2>
+<div class="row g-3 mb-4">
+  @for (s of stations(); track s.id) {
+    <div class="col-sm-6 col-xl-4">
+      <button type="button" class="station" [attr.aria-pressed]="selected()?.id === s.id" (click)="select(s.id)">
+        <span class="id-chip">{{ s.id }}</span>
+        <span class="cell-main d-block mt-3">{{ s.name }}</span>
+      </button>
+    </div>
+  } @empty { <st-empty-state label="Aucune station" [failed]="stationsFailed()" /> }
+</div>
+
+@if (selected(); as s) {
+  <section class="card mb-4" aria-labelledby="st-title">
+    <div class="card-header">
+      <div><h2 class="section-title" id="st-title">{{ s.name }}</h2><p class="card-sub">24 dernières heures si aucune période n’est choisie</p></div>
+      <div class="filter-bar">
+        <label class="visually-hidden" for="p-from">Du</label>
+        <input #pf class="form-control" id="p-from" type="datetime-local" [value]="from" (change)="from = pf.value; loadPoints()">
+        <label class="visually-hidden" for="p-to">Au</label>
+        <input #pt class="form-control" id="p-to" type="datetime-local" [value]="to" (change)="to = pt.value; loadPoints()">
+        <button class="btn btn-sm btn-primary" type="button" (click)="openMeasure(measureModal)"><i class="bi bi-plus-lg" aria-hidden="true"></i>Nouvelle mesure</button>
+      </div>
+    </div>
+    <div class="card-body pt-2">
+      @if (points().length) {
+        <div class="row g-4">
+          <div class="col-xl-6"><st-chart label="Température" unit="°C" [labels]="labels()" [data]="temperatures()" /></div>
+          <div class="col-xl-6"><st-chart label="Humidité" unit="%" [slot]="3" [labels]="labels()" [data]="humidities()" /></div>
+          <div class="col-12"><st-chart label="Précipitations" unit="mm" [slot]="2" [labels]="labels()" [data]="rainfalls()" /></div>
+        </div>
+      } @else { <st-empty-state label="Aucune mesure sur cette période" [failed]="pointsFailed()" /> }
+    </div>
+  </section>
+
+  <section class="card table-card" aria-labelledby="pts-title">
+    <div class="card-header"><h2 class="section-title" id="pts-title">Points reçus</h2></div>
+    <div class="table-responsive">
+      <table class="table">
+        <thead><tr><th scope="col">timestamp</th><th scope="col">stationId</th><th scope="col" class="num">temperature</th><th scope="col" class="num">humidity</th><th scope="col" class="num">rainfall</th></tr></thead>
+        <tbody class="font-mono">
+          @for (p of points(); track $index) {
+            <tr><td>{{ (p.timestamp | date: 'dd/MM/y HH:mm:ss') ?? '—' }}</td><td>{{ p.stationId }}</td><td class="num">{{ p.temperature | number: '1.0-1' }}</td><td class="num">{{ p.humidity | number: '1.0-1' }}</td><td class="num">{{ p.rainfall | number: '1.0-1' }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+}
+
+<st-modal #stationModal [formGroup]="stationForm" heading="Nouvelle station" [action]="saveStation" (done)="load()">
+  <div class="row g-3">
+    <div class="col-sm-6"><label class="form-label" for="s-id">ID</label><input class="form-control" id="s-id" formControlName="id" pattern="[A-Za-z0-9_\-]{1,64}" required><div class="invalid-feedback">1 à 64 lettres, chiffres, _ ou -.</div></div>
+    <div class="col-sm-6"><label class="form-label" for="s-name">Nom</label><input class="form-control" id="s-name" formControlName="name" required><div class="invalid-feedback">Le nom est obligatoire.</div></div>
+  </div>
+</st-modal>
+
+<st-modal #measureModal [formGroup]="measureForm" heading="Nouvelle mesure" [action]="saveMeasure" (done)="loadPoints()">
+  <div class="row g-3">
+    <div class="col-sm-6"><label class="form-label" for="me-t">Température (°C)</label><input class="form-control" id="me-t" formControlName="temperature" type="number" step="any" min="-100" max="100" required><div class="invalid-feedback">Entre −100 et 100.</div></div>
+    <div class="col-sm-6"><label class="form-label" for="me-h">Humidité (%)</label><input class="form-control" id="me-h" formControlName="humidity" type="number" step="any" min="0" max="100" required><div class="invalid-feedback">Entre 0 et 100.</div></div>
+    <div class="col-sm-6"><label class="form-label" for="me-r">Précipitations (mm)</label><input class="form-control" id="me-r" formControlName="rainfall" type="number" step="any" min="0" max="10000" required><div class="invalid-feedback">Entre 0 et 10 000.</div></div>
+    <div class="col-sm-6"><label class="form-label" for="me-d">Date (maintenant par défaut)</label><input class="form-control" id="me-d" formControlName="timestamp" type="datetime-local"></div>
+  </div>
+</st-modal>

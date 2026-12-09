@@ -1,0 +1,41 @@
+<a class="skip-link" href="#main" (click)="skip($event, main)">Aller au contenu</a>
+<div class="app">
+  <aside #sidebar class="app-sidebar offcanvas-lg offcanvas-start" id="sidebar" tabindex="-1" aria-label="Menu">
+    <div class="d-flex align-items-center justify-content-between">
+      <a class="brand" routerLink="/admin">
+        <span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 19h9.25a4.25 4.25 0 0 0 .55-8.46A6.25 6.25 0 0 0 5.4 10.2 4.4 4.4 0 0 0 7.5 19Z"/><path d="M2.8 7.2A10.5 10.5 0 0 1 8.6 3.4" opacity=".65"/><circle cx="11.3" cy="2.9" r="1.1" fill="#fff" stroke="none"/></svg></span>
+        <span class="brand-name">Sky<span>Track</span></span>
+      </a>
+      <button type="button" class="btn-close btn-close-white d-lg-none me-3" aria-label="Fermer le menu" (click)="closeSidebar(sidebar)"></button>
+    </div>
+    <nav class="offcanvas-body" aria-label="Navigation principale">
+      @for (group of nav; track group.section) {
+        <div class="nav-section">{{ group.section }}</div>
+        @for (l of group.links; track l.path) {
+          <a class="side-link" [routerLink]="l.path" routerLinkActive ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: true }">
+            <i class="bi" [class]="l.icon" aria-hidden="true"></i><span>{{ l.label }}</span><span class="side-port" aria-hidden="true">:{{ l.port }}</span>
+          </a>
+        }
+      }
+    </nav>
+  </aside>
+
+  <div class="app-main">
+    <header class="app-topbar">
+      <button class="icon-btn d-lg-none" type="button" aria-controls="sidebar" aria-label="Ouvrir le menu" (click)="openSidebar(sidebar)"><i class="bi bi-list" aria-hidden="true"></i></button>
+      <div class="ms-auto dropdown">
+        <button #menu class="icon-btn" type="button" aria-expanded="false" aria-label="Thème" (click)="toggleMenu(menu)"><i class="bi bi-circle-half" aria-hidden="true"></i></button>
+        <div class="dropdown-menu dropdown-menu-end" style="width:264px">
+          <h6 class="dropdown-header px-2">Thème</h6>
+          <div class="theme-choice" role="radiogroup" aria-label="Thème">
+            @for (t of themes; track t.value) {
+              <input type="radio" class="btn-check" name="theme" [id]="'th-' + t.value" [checked]="theme.choice() === t.value" (change)="theme.choice.set(t.value)">
+              <label class="btn" [for]="'th-' + t.value"><i class="bi" [class]="t.icon" aria-hidden="true"></i>{{ t.label }}</label>
+            }
+          </div>
+        </div>
+      </div>
+    </header>
+    <main #main id="main" class="app-content" tabindex="-1"><router-outlet /></main>
+  </div>
+</div>

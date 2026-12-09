@@ -2,6 +2,7 @@ package com.skytrack.iot.controller;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -79,7 +80,7 @@ class StationControllerTest {
     @Test
     void publishesMeasurement() throws Exception {
         expect(201, postJson("/api/stations/1/measurements", VALID));
-        verify(rabbitTemplate).convertAndSend("sensorQueue", (Object) "New measurement: Temperature = 21.5°C");
+        verify(rabbitTemplate).convertAndSend(eq("sensorQueue"), (Object) argThat(m -> m.toString().contains("\"stationId\":\"1\"") && m.toString().contains("\"temperature\":21.5")));
     }
 
     @Test

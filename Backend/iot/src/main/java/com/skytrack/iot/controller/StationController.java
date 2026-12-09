@@ -82,7 +82,7 @@ public class StationController {
             measurement.setTimestamp(Instant.now());
         }
         repository.saveMeasurement(measurement);
-        producer.sendMessage("New measurement: Temperature = " + measurement.getTemperature() + "°C");
+        producer.sendMeasurement(measurement);
         return measurement;
     }
 

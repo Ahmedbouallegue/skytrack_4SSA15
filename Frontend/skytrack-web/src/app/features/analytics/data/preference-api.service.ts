@@ -9,11 +9,29 @@ export class PreferenceApiService {
   private readonly http = inject(HttpClient);
   private readonly url = `${environment.api.analytics}/preferences`;
 
-  getById(userId: string): Observable<UserPreference> {
-    return this.http.get<UserPreference>(`${this.url}/${encodeURIComponent(userId)}`);
+  getAll(): Observable<UserPreference[]> {
+    return this.http.get<UserPreference[]>(this.url);
   }
-  create(p: PreferenceRequest): Observable<UserPreference> { return this.http.post<UserPreference>(this.url, p); }
+
+  getById(userId: string): Observable<UserPreference> {
+    return this.http.get<UserPreference>(
+      `${this.url}/${encodeURIComponent(userId)}`
+    );
+  }
+
+  create(p: PreferenceRequest): Observable<UserPreference> {
+    return this.http.post<UserPreference>(this.url, p);
+  }
+
   update(userId: string, p: PreferenceRequest): Observable<UserPreference> {
-    return this.http.put<UserPreference>(`${this.url}/${encodeURIComponent(userId)}`, p);
+    return this.http.put<UserPreference>(
+      `${this.url}/${encodeURIComponent(userId)}`, p
+    );
+  }
+
+  delete(userId: string): Observable<void> {
+    return this.http.delete<void>(
+      `${this.url}/${encodeURIComponent(userId)}`
+    );
   }
 }

@@ -7,28 +7,36 @@ import java.util.Objects;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
+import com.skytrack.forecast.client.CityDto;
+import com.skytrack.forecast.client.LocationGateway;
+import com.skytrack.forecast.dto.ForecastDetailsResponse;
 import com.skytrack.forecast.dto.ForecastRequest;
 import com.skytrack.forecast.dto.WeatherDetailRequest;
 import com.skytrack.forecast.entity.Forecast;
 import com.skytrack.forecast.entity.WeatherDetail;
+import com.skytrack.forecast.exception.CityNotFoundException;
 import com.skytrack.forecast.exception.ForecastAlreadyExistsException;
 import com.skytrack.forecast.exception.ForecastNotFoundException;
 import com.skytrack.forecast.exception.InvalidForecastException;
+import com.skytrack.forecast.exception.LocationUnavailableException;
 import com.skytrack.forecast.repository.ForecastRepository;
 
 /**
  * Règles métier des prévisions.
  *
- * À venir (OpenFeign + Location Service) : vérifier que le cityId existe à la création
- * (404 sinon, 503 si Location est indisponible) et enrichir la lecture avec le nom de la ville.
+ * Communication avec le Location Service (OpenFeign, via {@link LocationGateway}) :
+ * - création : le cityId doit exister (404 sinon, 503 si Location est indisponible) ;
+ * - lecture enrichie : ajoute le nom de la ville (null si Location est indisponible).
  */
 @Service
 public class ForecastService {
 
     private final ForecastRepository repository;
+    private final LocationGateway locationGateway;
 
-    public ForecastService(ForecastRepository repository) {
+    public ForecastService(ForecastRepository repository, LocationGateway locationGateway) {
         this.repository = repository;
+        this.locationGateway = locationGateway;
     }
 
     /** Liste, avec filtres optionnels par ville et/ou par date. */
@@ -49,9 +57,25 @@ public class ForecastService {
         return repository.findById(id).orElseThrow(() -> new ForecastNotFoundException(id));
     }
 
+    /** Prévision + nom de la ville. Mode dégradé : cityName = null si Location ne répond pas. */
+    public ForecastDetailsResponse findDetailsById(String id) {
+        Forecast forecast = findById(id);
+        String cityName;
+        try {
+            cityName = locationGateway.findCity(forecast.getCityId()).map(CityDto::name).orElse(null);
+        } catch (LocationUnavailableException e) {
+            cityName = null;
+        }
+        return ForecastDetailsResponse.of(forecast, cityName);
+    }
+
     public Forecast create(ForecastRequest request) {
         if (repository.existsByCityIdAndDate(request.cityId(), request.date())) {
             throw new ForecastAlreadyExistsException(request.cityId(), request.date());
+        }
+        // Appel synchrone au Location Service : on n'enregistre pas une prévision pour une ville inconnue
+        if (locationGateway.findCity(request.cityId()).isEmpty()) {
+            throw new CityNotFoundException(request.cityId());
         }
         Forecast forecast = new Forecast(request.cityId(), request.date(), request.summary(),
                 toWeatherDetail(request.weatherDetail()));

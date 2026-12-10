@@ -27,7 +27,7 @@
         <div>
           <nav aria-label="Fil d’Ariane"><ol class="breadcrumb"><li class="breadcrumb-item"><a href="index.html">Accueil</a></li><li class="breadcrumb-item">Météo</li><li class="breadcrumb-item active" aria-current="page">Prévisions</li></ol></nav>
           <h1 class="page-title">Prévisions</h1>
-          <p class="page-sub">Bulletins météo par ville et leurs détails atmosphériques.</p>
+          <p class="page-sub">Bulletins météo par ville et leurs détails atmosphériques. <span class="text-3">Données réelles · API Gateway <code id="api-base">—</code></span></p>
         </div>
         <div class="page-actions d-flex gap-2">
           <button class="btn btn-light" type="button"><i class="bi bi-download" aria-hidden="true"></i>Exporter CSV</button>
@@ -35,9 +35,11 @@
         </div>
       </div>
 
+      <div id="api-status" class="d-none" role="status" aria-live="polite"></div>
+
       <div class="row g-4 mb-4">
-        <div class="col-sm-6 col-xl-3"><div class="stat"><div class="stat-head"><span class="stat-label">Prévisions publiées</span><span class="stat-icon"><i class="bi bi-cloud-sun" aria-hidden="true"></i></span></div><div class="stat-value" id="s-total">12</div><div class="stat-foot">sur les 7 prochains jours</div></div></div>
-        <div class="col-sm-6 col-xl-3"><div class="stat"><div class="stat-head"><span class="stat-label">Villes couvertes</span><span class="stat-icon"><i class="bi bi-geo-alt" aria-hidden="true"></i></span></div><div class="stat-value" id="s-cities">10<small>/ 10</small></div><div class="stat-foot"><span class="status status-good"><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Couverture complète</span></div></div></div>
+        <div class="col-sm-6 col-xl-3"><div class="stat"><div class="stat-head"><span class="stat-label">Prévisions publiées</span><span class="stat-icon"><i class="bi bi-cloud-sun" aria-hidden="true"></i></span></div><div class="stat-value" id="s-total">—</div><div class="stat-foot">dans le Forecast Service</div></div></div>
+        <div class="col-sm-6 col-xl-3"><div class="stat"><div class="stat-head"><span class="stat-label">Villes couvertes</span><span class="stat-icon"><i class="bi bi-geo-alt" aria-hidden="true"></i></span></div><div class="stat-value" id="s-cities">—</div><div class="stat-foot" id="s-cities-foot">—</div></div></div>
         <div class="col-sm-6 col-xl-3"><div class="stat"><div class="stat-head"><span class="stat-label">Température moyenne</span><span class="stat-icon"><i class="bi bi-thermometer-half" aria-hidden="true"></i></span></div><div class="stat-value" id="s-avg">—</div><div class="stat-foot">toutes villes, aujourd’hui</div></div></div>
         <div class="col-sm-6 col-xl-3"><div class="stat"><div class="stat-head"><span class="stat-label">Vent maximal</span><span class="stat-icon"><i class="bi bi-wind" aria-hidden="true"></i></span></div><div class="stat-value" id="s-wind">—</div><div class="stat-foot" id="s-wind-city">—</div></div></div>
       </div>
@@ -120,6 +122,7 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
       </div>
       <div class="modal-body">
+        <div class="alert alert-danger d-none" id="m-error" role="alert"></div>
         <div class="fieldset-title">Prévision</div>
         <div class="row g-3 mb-4">
           <div class="col-md-6">
@@ -188,23 +191,115 @@
 <script src="../assets/js/data.js"></script>
 <script src="../assets/js/app.js"></script>
 <script>
+/* Page connectée au vrai backend via l'API Gateway (plus de données fictives pour les prévisions).
+   - Forecast Service : GET/POST /api/forecasts, GET /api/forecasts/{id}/details, PUT/DELETE /api/forecasts/{id}
+   - Location Service : GET /api/cities (noms des villes pour la liste et les formulaires)
+   URL du gateway : http://localhost:8080 par défaut, ou forecasts.html?api=http://localhost:8090
+   (mémorisée ensuite dans localStorage "skytrack-api-base") */
 (function () {
-  const D = SkyData, S = Sky;
-  let list = D.forecasts.slice();
+  const S = Sky;
+  const API_BASE = (() => {
+    const fromUrl = new URLSearchParams(location.search).get("api");
+    try {
+      if (fromUrl) localStorage.setItem("skytrack-api-base", fromUrl);
+      return (fromUrl || localStorage.getItem("skytrack-api-base") || "http://localhost:8080").replace(/\/+$/, "");
+    } catch (e) { return (fromUrl || "http://localhost:8080").replace(/\/+$/, ""); }
+  })();
+
+  let list = [];               // prévisions (Forecast Service)
+  let cities = [];             // villes (Location Service)
+  const cityById = new Map();
   let editingId = null, deletingId = null;
 
-  const cityOptions = D.cities.map((c) => `<option value="${c.id}">${S.esc(c.name)}</option>`).join("");
-  S.$("#f-city").insertAdjacentHTML("beforeend", cityOptions);
-  S.$("#m-city").insertAdjacentHTML("beforeend", cityOptions);
+  const todayIso = () => new Date().toLocaleDateString("sv-SE"); // AAAA-MM-JJ, heure locale
+  const cityName = (id) => (cityById.get(id) || {}).name || `Ville #${id}`;
 
+  /* ---------- Appels HTTP ---------- */
+  class ApiError extends Error {
+    constructor(status, message, details) { super(message); this.status = status; this.details = details || []; }
+  }
+
+  async function api(method, path, body) {
+    let res;
+    try {
+      res = await fetch(API_BASE + path, {
+        method,
+        headers: body ? { "Content-Type": "application/json" } : {},
+        body: body ? JSON.stringify(body) : undefined,
+      });
+    } catch (e) {
+      throw new ApiError(0, `API Gateway injoignable (${API_BASE}). Vérifiez qu'il est démarré.`);
+    }
+    if (res.status === 204) return null;
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+    if (!res.ok) {
+      const msg = (data && (data.message || data.detail || data.error)) || `Erreur HTTP ${res.status}`;
+      throw new ApiError(res.status, msg, data && Array.isArray(data.details) ? data.details : []);
+    }
+    return data;
+  }
+
+  /* ---------- Bandeau d'état de la connexion ---------- */
+  function banner(kind, html) {
+    const el = S.$("#api-status");
+    if (!kind) { el.className = "d-none"; el.innerHTML = ""; return; }
+    el.className = `alert alert-${kind} d-flex align-items-start gap-2 mb-4`;
+    el.innerHTML = html;
+  }
+
+  /* ---------- Chargement ---------- */
+  function fillCitySelects() {
+    const options = cities.map((c) => `<option value="${c.id}">${S.esc(c.name)}</option>`).join("");
+    S.$("#f-city").innerHTML = `<option value="">Toutes les villes</option>${options}`;
+    S.$("#m-city").innerHTML = `<option value="">Choisir une ville…</option>${options}`;
+  }
+
+  async function load() {
+    S.$("#count").textContent = "Chargement…";
+    const [fRes, cRes] = await Promise.allSettled([api("GET", "/api/forecasts"), api("GET", "/api/cities")]);
+
+    cities = cRes.status === "fulfilled" ? cRes.value : [];
+    cityById.clear();
+    cities.forEach((c) => cityById.set(c.id, c));
+    list = fRes.status === "fulfilled" ? fRes.value : [];
+    list.sort((a, b) => a.date.localeCompare(b.date) || cityName(a.cityId).localeCompare(cityName(b.cityId)));
+
+    if (fRes.status === "rejected") {
+      banner("danger", `<i class="bi bi-x-octagon-fill" aria-hidden="true"></i><div><strong>Forecast Service inaccessible.</strong> ${S.esc(fRes.reason.message)}
+        <div class="small mt-1">Démarrez Eureka, le Forecast Service et l'API Gateway, puis <a href="#" id="retry">réessayez</a>.</div></div>`);
+      const retry = S.$("#retry");
+      if (retry) retry.onclick = (e) => { e.preventDefault(); load(); };
+    } else if (cRes.status === "rejected") {
+      banner("warning", `<i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i><div><strong>Location Service indisponible :</strong> les noms des villes ne s'affichent pas et la création est impossible (la ville ne peut pas être vérifiée).
+        <div class="small mt-1">${S.esc(cRes.reason.message)}</div></div>`);
+    } else {
+      banner(null);
+    }
+    fillCitySelects();
+    render();
+  }
+
+  /* ---------- Affichage ---------- */
   function stats() {
-    const today = list.filter((f) => f.date === "2026-11-11");
-    const avg = today.reduce((s, f) => s + f.weatherDetail.temperature, 0) / (today.length || 1);
-    const windiest = list.reduce((a, b) => (b.weatherDetail.windSpeed > a.weatherDetail.windSpeed ? b : a), list[0]);
+    const today = list.filter((f) => f.date === todayIso());
     S.$("#s-total").textContent = list.length;
-    S.$("#s-avg").innerHTML = `${S.fmt.num(avg, 1)}<small>°C</small>`;
-    S.$("#s-wind").innerHTML = `${windiest.weatherDetail.windSpeed}<small>km/h</small>`;
-    S.$("#s-wind-city").textContent = `${D.cityName(windiest.cityId)} · ${windiest.summary}`;
+    S.$("#s-avg").innerHTML = today.length
+      ? `${S.fmt.num(today.reduce((s, f) => s + f.weatherDetail.temperature, 0) / today.length, 1)}<small>°C</small>`
+      : "—";
+
+    const covered = new Set(list.map((f) => f.cityId)).size;
+    S.$("#s-cities").innerHTML = `${covered}<small>/ ${cities.length || "?"}</small>`;
+    const missing = cities.length - covered;
+    S.$("#s-cities-foot").innerHTML = !cities.length ? "Location Service indisponible"
+      : missing <= 0 ? '<span class="status status-good"><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Couverture complète</span>'
+      : `${missing} ville${missing > 1 ? "s" : ""} sans prévision`;
+
+    if (!list.length) { S.$("#s-wind").textContent = "—"; S.$("#s-wind-city").textContent = "—"; return; }
+    const windiest = list.reduce((a, b) => (b.weatherDetail.windSpeed > a.weatherDetail.windSpeed ? b : a));
+    S.$("#s-wind").innerHTML = `${S.fmt.num(windiest.weatherDetail.windSpeed)}<small>km/h</small>`;
+    S.$("#s-wind-city").textContent = `${cityName(windiest.cityId)} · ${windiest.summary}`;
   }
 
   function render() {
@@ -214,21 +309,22 @@
     const rows = list.filter((f) =>
       (!city || f.cityId === Number(city)) &&
       (!date || f.date === date) &&
-      (!q || f.summary.toLowerCase().includes(q) || f.id.includes(q) || D.cityName(f.cityId).toLowerCase().includes(q)));
+      (!q || f.summary.toLowerCase().includes(q) || f.id.includes(q) || cityName(f.cityId).toLowerCase().includes(q)));
 
     S.$("#rows").innerHTML = rows.map((f) => {
       const w = f.weatherDetail;
-      return `<tr data-id="${f.id}" style="cursor:pointer">
-        <td><div class="d-flex align-items-center gap-2"><span class="fs-5">${S.wxIcon(f.summary)}</span><div><div class="cell-main">${S.esc(D.cityName(f.cityId))}</div><div class="cell-sub">cityId <span class="id-chip">${f.cityId}</span></div></div></div></td>
+      const name = S.esc(cityName(f.cityId));
+      return `<tr data-id="${S.esc(f.id)}" style="cursor:pointer">
+        <td><div class="d-flex align-items-center gap-2"><span class="fs-5">${S.wxIcon(f.summary)}</span><div><div class="cell-main">${name}</div><div class="cell-sub">cityId <span class="id-chip">${f.cityId}</span></div></div></div></td>
         <td class="text-2 text-nowrap">${S.fmt.dayMonth(f.date)}</td>
         <td>${S.esc(f.summary)}</td>
         <td class="num fw-semibold">${S.fmt.num(w.temperature, 1)} °C</td>
-        <td class="num">${w.humidity} %</td>
-        <td class="num">${w.windSpeed} km/h</td>
-        <td class="num">${w.pressure} hPa</td>
+        <td class="num">${S.fmt.num(w.humidity)} %</td>
+        <td class="num">${S.fmt.num(w.windSpeed)} km/h</td>
+        <td class="num">${S.fmt.num(w.pressure)} hPa</td>
         <td class="text-end">
           <div class="dropdown">
-            <button class="icon-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Actions pour ${S.esc(D.cityName(f.cityId))}"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
+            <button class="icon-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Actions pour ${name}"><i class="bi bi-three-dots" aria-hidden="true"></i></button>
             <ul class="dropdown-menu dropdown-menu-end">
               <li><button class="dropdown-item" type="button" data-action="view"><i class="bi bi-eye" aria-hidden="true"></i>Voir le détail</button></li>
               <li><button class="dropdown-item" type="button" data-action="edit"><i class="bi bi-pencil" aria-hidden="true"></i>Modifier</button></li>
@@ -247,7 +343,7 @@
   ["#f-q", "#f-city", "#f-date"].forEach((id) => S.$(id).addEventListener("input", render));
   S.$("#f-reset").addEventListener("click", () => setTimeout(render));
 
-  /* Row interactions */
+  /* ---------- Interactions sur les lignes ---------- */
   const detail = new bootstrap.Offcanvas("#detail");
   const modal = new bootstrap.Modal("#forecast-modal");
   const delModal = new bootstrap.Modal("#delete-modal");
@@ -261,31 +357,49 @@
     const action = btn ? btn.dataset.action : "view";
     if (action === "view") openDetail(f);
     if (action === "edit") openForm(f);
-    if (action === "delete") { deletingId = f.id; S.$("#delete-text").textContent = `${D.cityName(f.cityId)} · ${S.fmt.dayMonth(f.date)}. Cette action est définitive.`; delModal.show(); }
+    if (action === "delete") {
+      deletingId = f.id;
+      S.$("#delete-text").textContent = `${cityName(f.cityId)} · ${S.fmt.dayMonth(f.date)}. Cette action est définitive.`;
+      delModal.show();
+    }
   });
 
-  function openDetail(f) {
-    const w = f.weatherDetail;
-    S.$("#detail-title").textContent = `${D.cityName(f.cityId)} · ${S.fmt.dayMonth(f.date)}`;
+  /* Détail : GET /api/forecasts/{id}/details (le nom de la ville vient du Location Service) */
+  async function openDetail(f) {
+    S.$("#detail-title").textContent = `${cityName(f.cityId)} · ${S.fmt.dayMonth(f.date)}`;
+    S.$("#detail-body").innerHTML = '<div class="text-center py-5"><span class="spinner-border" aria-hidden="true"></span><div class="small text-3 mt-2">Chargement…</div></div>';
+    detail.show();
+    let d;
+    try {
+      d = await api("GET", `/api/forecasts/${encodeURIComponent(f.id)}/details`);
+    } catch (e) {
+      S.$("#detail-body").innerHTML = `<div class="alert alert-danger">${S.esc(e.message)}</div>`;
+      return;
+    }
+    const w = d.weatherDetail;
+    const cityCell = d.cityName
+      ? `${S.esc(d.cityName)} <span class="badge-soft primary ms-1">Location Service</span>`
+      : '<code>null</code> <span class="badge-soft ms-1">mode dégradé</span>';
+    S.$("#detail-title").textContent = `${d.cityName || cityName(d.cityId)} · ${S.fmt.dayMonth(d.date)}`;
     S.$("#detail-body").innerHTML = `
       <div class="hero-weather mb-4" style="height:auto">
         <div class="d-flex align-items-center justify-content-between">
-          <div><div class="hero-temp" style="font-size:3.25rem">${Math.round(w.temperature)}<sup>°C</sup></div><div class="hero-summary mt-1">${S.esc(f.summary)}</div></div>
-          <div class="hero-icon" style="font-size:3.25rem" aria-hidden="true">${S.wxIcon(f.summary).replace(/wx-\w+/, "")}</div>
+          <div><div class="hero-temp" style="font-size:3.25rem">${Math.round(w.temperature)}<sup>°C</sup></div><div class="hero-summary mt-1">${S.esc(d.summary)}</div></div>
+          <div class="hero-icon" style="font-size:3.25rem" aria-hidden="true">${S.wxIcon(d.summary).replace(/wx-\w+/, "")}</div>
         </div>
       </div>
       <div class="fieldset-title">WeatherDetail</div>
       <dl class="kv mb-4">
         <dt>Température</dt><dd>${S.fmt.num(w.temperature, 1)} °C</dd>
-        <dt>Humidité</dt><dd>${w.humidity} %</dd>
-        <dt>Vitesse du vent</dt><dd>${w.windSpeed} km/h</dd>
-        <dt>Pression</dt><dd>${w.pressure} hPa</dd>
+        <dt>Humidité</dt><dd>${S.fmt.num(w.humidity)} %</dd>
+        <dt>Vitesse du vent</dt><dd>${S.fmt.num(w.windSpeed)} km/h</dd>
+        <dt>Pression</dt><dd>${S.fmt.num(w.pressure)} hPa</dd>
       </dl>
       <div class="fieldset-title">Document</div>
       <dl class="kv mb-4">
-        <dt>id</dt><dd><span class="id-chip">${f.id}</span></dd>
-        <dt>cityId</dt><dd><span class="id-chip">${f.cityId}</span></dd>
-        <dt>cityName</dt><dd>${S.esc(D.cityName(f.cityId))} <span class="badge-soft primary ms-1">Location Service</span></dd>
+        <dt>id</dt><dd><span class="id-chip">${S.esc(d.id)}</span></dd>
+        <dt>cityId</dt><dd><span class="id-chip">${d.cityId}</span></dd>
+        <dt>cityName</dt><dd>${cityCell}</dd>
       </dl>
       <div class="p-3 rounded-3 small text-2" style="background:var(--st-surface-2);border:1px solid var(--st-border)">
         <i class="bi bi-info-circle me-1" aria-hidden="true"></i>Si le Location Service ne répond pas, la prévision reste lisible : <code>cityName</code> vaut alors <code>null</code> (mode dégradé).
@@ -295,72 +409,96 @@
         <button class="btn btn-light" type="button" data-bs-dismiss="offcanvas">Fermer</button>
       </div>`;
     S.$("#detail-edit").onclick = () => { detail.hide(); openForm(f); };
-    detail.show();
   }
 
+  /* ---------- Formulaire création / modification ---------- */
   const form = S.$("#forecast-form");
-  function openForm(f) {
+
+  function formError(err) {
+    const el = S.$("#m-error");
+    if (!err) { el.classList.add("d-none"); el.innerHTML = ""; return; }
+    const details = err.details.length ? `<ul class="mb-0 mt-1 small">${err.details.map((d) => `<li>${S.esc(d)}</li>`).join("")}</ul>` : "";
+    el.innerHTML = `<i class="bi bi-exclamation-triangle-fill me-1" aria-hidden="true"></i>${S.esc(err.message)}${details}`;
+    el.classList.remove("d-none");
+  }
+
+  function resetForm(f) {
+    form.reset();
     form.classList.remove("was-validated");
+    formError(null);
     editingId = f ? f.id : null;
     S.$("#modal-title").textContent = f ? "Modifier la prévision" : "Nouvelle prévision";
-    S.$("#m-city").value = f ? f.cityId : "";
-    S.$("#m-date").value = f ? f.date : "2026-11-12";
+    const citySelect = S.$("#m-city");
+    if (f && !cityById.has(f.cityId)) {  // ville absente de la liste (Location indisponible)
+      citySelect.insertAdjacentHTML("beforeend", `<option value="${f.cityId}">Ville #${f.cityId}</option>`);
+    }
+    citySelect.value = f ? f.cityId : "";
+    citySelect.disabled = !!f;          // le cityId n'est pas modifiable (règle du Forecast Service)
+    S.$("#m-date").value = f ? f.date : todayIso();
     S.$("#m-summary").value = f ? f.summary : "";
     S.$("#m-temp").value = f ? f.weatherDetail.temperature : "";
     S.$("#m-hum").value = f ? f.weatherDetail.humidity : "";
     S.$("#m-wind").value = f ? f.weatherDetail.windSpeed : "";
     S.$("#m-press").value = f ? f.weatherDetail.pressure : "";
-    modal.show();
   }
+
+  function openForm(f) { resetForm(f); modal.show(); }
+
   S.$("#forecast-modal").addEventListener("show.bs.modal", (e) => {
-    if (e.relatedTarget && e.relatedTarget.dataset.mode === "create") {
-      editingId = null; form.reset(); form.classList.remove("was-validated");
-      S.$("#modal-title").textContent = "Nouvelle prévision";
-      S.$("#m-date").value = "2026-11-12";
-    }
+    if (e.relatedTarget && e.relatedTarget.dataset.mode === "create") resetForm(null);
   });
 
-  form.addEventListener("submit", (e) => {
+  form.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (!form.checkValidity()) { form.classList.add("was-validated"); form.querySelector(":invalid").focus(); return; }
+    formError(null);
     const btn = S.$("#m-submit");
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Enregistrement…';
-    setTimeout(() => {
-      const payload = {
-        cityId: Number(S.$("#m-city").value),
-        date: S.$("#m-date").value,
-        summary: S.$("#m-summary").value.trim(),
-        weatherDetail: {
-          temperature: Number(S.$("#m-temp").value),
-          humidity: Number(S.$("#m-hum").value),
-          windSpeed: Number(S.$("#m-wind").value),
-          pressure: Number(S.$("#m-press").value),
-        },
-      };
+    const payload = {
+      cityId: Number(S.$("#m-city").value),
+      date: S.$("#m-date").value,
+      summary: S.$("#m-summary").value.trim(),
+      weatherDetail: {
+        temperature: Number(S.$("#m-temp").value),
+        humidity: Number(S.$("#m-hum").value),
+        windSpeed: Number(S.$("#m-wind").value),
+        pressure: Number(S.$("#m-press").value),
+      },
+    };
+    try {
       if (editingId) {
-        Object.assign(list.find((x) => x.id === editingId), payload);
+        await api("PUT", `/api/forecasts/${encodeURIComponent(editingId)}`, payload);
         S.toast("Prévision mise à jour.");
       } else {
-        list.unshift(Object.assign({ id: Math.random().toString(16).slice(2, 14) }, payload));
+        await api("POST", "/api/forecasts", payload);
         S.toast("Prévision créée.");
       }
+      modal.hide();
+      await load();
+    } catch (err) {
+      formError(err);   // 400 données invalides, 404 ville inconnue, 409 doublon, 503 Location indisponible…
+    } finally {
       btn.disabled = false;
       btn.innerHTML = '<i class="bi bi-check2" aria-hidden="true"></i>Enregistrer';
-      modal.hide();
-      render();
-    }, 650);
+    }
   });
 
-  S.$("#delete-confirm").addEventListener("click", () => {
-    list = list.filter((x) => x.id !== deletingId);
-    delModal.hide();
-    render();
-    S.toast("Prévision supprimée.", "bi-trash3");
+  /* ---------- Suppression ---------- */
+  S.$("#delete-confirm").addEventListener("click", async () => {
+    try {
+      await api("DELETE", `/api/forecasts/${encodeURIComponent(deletingId)}`);
+      delModal.hide();
+      S.toast("Prévision supprimée.", "bi-trash3");
+      await load();
+    } catch (err) {
+      delModal.hide();
+      S.toast(err.message, "bi-exclamation-triangle-fill");
+    }
   });
 
-  render();
-  if (location.hash === "#new") openForm(null);
+  S.$("#api-base").textContent = API_BASE.replace(/^https?:\/\//, "");
+  load().then(() => { if (location.hash === "#new") openForm(null); });
 })();
 </script>
 </body>

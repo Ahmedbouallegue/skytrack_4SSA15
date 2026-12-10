@@ -110,12 +110,26 @@ Dans les deux cas, la réponse est nécessaire pour répondre au client : un éc
 
 Protection par **timeout** (2 s) et **circuit breaker** (Resilience4j) sur le client Feign :
 
-| Opération | Comportement prévu |
+| Opération | Comportement |
 |---|---|
 | Lecture simple (`GET /api/forecasts`, `/{id}`) | **Aucun impact** : n'appelle pas le Location Service. |
 | Lecture enrichie (`GET /{id}/details`) | **Mode dégradé** : la prévision est renvoyée avec `cityName: null` (`200`). La météo reste consultable. |
 | Création (`POST`) | **Refus** avec `503 Service Unavailable` : on n'enregistre pas une prévision dont la ville n'a pas pu être vérifiée. |
 | Modification / suppression | Pas d'appel externe (le `cityId` n'est pas modifiable), donc aucun impact. |
+
+Implémentation : `client/LocationClient` (interface `@FeignClient(name = "location-service")`) et `client/LocationGateway`, qui entoure l'appel du circuit breaker `location` (Resilience4j). Un `404` du Location Service n'est pas compté comme un échec : il signifie simplement que la ville n'existe pas.
+
+Tests réalisés avec le vrai Location Service (enregistré dans Eureka) :
+
+| Scénario | Résultat |
+|---|---|
+| `POST` avec une ville existante | `201 Created` |
+| `POST` avec `cityId` inexistant (999) | `404` — « Ville introuvable dans le Location Service : 999 » |
+| `GET /{id}/details` | `200`, `"cityName": "Tunis"` |
+| Location Service arrêté → `POST` | `503` en ~2 s (timeout) |
+| Location Service arrêté → `GET /{id}/details` | `200`, `"cityName": null` (mode dégradé) |
+
+Au démarrage, le Forecast Service peut répondre `503` pendant ~30 s si le Location Service vient d'être lancé : le temps que le registre Eureka local soit rafraîchi.
 
 ## 5. Lancement
 

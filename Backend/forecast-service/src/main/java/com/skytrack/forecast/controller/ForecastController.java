@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.skytrack.forecast.dto.ForecastDetailsResponse;
 import com.skytrack.forecast.dto.ForecastRequest;
 import com.skytrack.forecast.entity.Forecast;
 import com.skytrack.forecast.service.ForecastService;
@@ -58,11 +59,22 @@ public class ForecastController {
         return service.findById(id);
     }
 
+    @GetMapping("/{id}/details")
+    @Operation(summary = "Prévision avec le nom de la ville",
+            description = "Appelle le Location Service ; cityName vaut null s'il est indisponible")
+    @ApiResponse(responseCode = "200", description = "Prévision trouvée (cityName éventuellement null)")
+    @ApiResponse(responseCode = "404", description = "Prévision introuvable")
+    public ForecastDetailsResponse findDetailsById(@PathVariable String id) {
+        return service.findDetailsById(id);
+    }
+
     @PostMapping
     @Operation(summary = "Créer une prévision")
     @ApiResponse(responseCode = "201", description = "Prévision créée (en-tête Location)")
     @ApiResponse(responseCode = "400", description = "Données invalides")
+    @ApiResponse(responseCode = "404", description = "Ville inexistante dans le Location Service")
     @ApiResponse(responseCode = "409", description = "Une prévision existe déjà pour cette ville et cette date")
+    @ApiResponse(responseCode = "503", description = "Location Service indisponible")
     public ResponseEntity<Forecast> create(@Valid @RequestBody ForecastRequest request) {
         Forecast created = service.create(request);
         return ResponseEntity.created(URI.create("/api/forecasts/" + created.getId())).body(created);

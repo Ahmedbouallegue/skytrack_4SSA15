@@ -13,6 +13,10 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 import com.skytrack.forecast.exception.CityNotFoundException;
 import com.skytrack.forecast.exception.ForecastAlreadyExistsException;
+import com.skytrack.forecast.exception.InvalidRemoteResponseException;
+import com.skytrack.forecast.exception.IotUnavailableException;
+import com.skytrack.forecast.exception.StationNotFoundException;
+import com.skytrack.forecast.exception.StationWithoutMeasurementException;
 import com.skytrack.forecast.exception.ForecastNotFoundException;
 import com.skytrack.forecast.exception.InvalidForecastException;
 import com.skytrack.forecast.exception.LocationUnavailableException;
@@ -36,6 +40,27 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(LocationUnavailableException.class)
     public ResponseEntity<ApiError> locationUnavailable(LocationUnavailableException e, HttpServletRequest req) {
         return build(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage(), req, List.of());
+    }
+
+    @ExceptionHandler(StationNotFoundException.class)
+    public ResponseEntity<ApiError> stationNotFound(StationNotFoundException e, HttpServletRequest req) {
+        return build(HttpStatus.NOT_FOUND, e.getMessage(), req, List.of());
+    }
+
+    @ExceptionHandler(StationWithoutMeasurementException.class)
+    public ResponseEntity<ApiError> stationWithoutMeasurement(StationWithoutMeasurementException e,
+                                                              HttpServletRequest req) {
+        return build(HttpStatus.CONFLICT, e.getMessage(), req, List.of());
+    }
+
+    @ExceptionHandler(IotUnavailableException.class)
+    public ResponseEntity<ApiError> iotUnavailable(IotUnavailableException e, HttpServletRequest req) {
+        return build(HttpStatus.SERVICE_UNAVAILABLE, e.getMessage(), req, List.of());
+    }
+
+    @ExceptionHandler(InvalidRemoteResponseException.class)
+    public ResponseEntity<ApiError> badGateway(InvalidRemoteResponseException e, HttpServletRequest req) {
+        return build(HttpStatus.BAD_GATEWAY, e.getMessage(), req, List.of());
     }
 
     @ExceptionHandler(ForecastAlreadyExistsException.class)

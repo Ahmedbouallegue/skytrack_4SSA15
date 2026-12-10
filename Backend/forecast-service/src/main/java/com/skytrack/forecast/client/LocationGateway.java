@@ -42,6 +42,7 @@ public class LocationGateway {
                     }
                 },
                 failure -> {
+                    RemoteFailures.rethrowIfUnreadable(failure, "Location Service");
                     log.warn("Location Service indisponible (cityId={}) : {}", cityId, failure.toString());
                     throw new LocationUnavailableException();
                 });

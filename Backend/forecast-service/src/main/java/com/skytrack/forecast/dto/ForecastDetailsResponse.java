@@ -2,6 +2,8 @@ package com.skytrack.forecast.dto;
 
 import java.time.LocalDate;
 
+import com.skytrack.forecast.client.MeasurementDto;
+import com.skytrack.forecast.client.StationDto;
 import com.skytrack.forecast.entity.Forecast;
 import com.skytrack.forecast.entity.WeatherDetail;
 
@@ -15,10 +17,18 @@ public record ForecastDetailsResponse(
         String cityName,
         LocalDate date,
         String summary,
-        WeatherDetail weatherDetail) {
+        WeatherDetail weatherDetail,
+        String stationId,
+        StationDto station,
+        MeasurementDto latestMeasurement) {
 
-    public static ForecastDetailsResponse of(Forecast f, String cityName) {
+    /**
+     * cityName : Location Service ; station et latestMeasurement : IoT Sensor Service.
+     * Chacun vaut null si le service correspondant ne répond pas (mode dégradé).
+     */
+    public static ForecastDetailsResponse of(Forecast f, String cityName, StationDto station,
+                                             MeasurementDto latestMeasurement) {
         return new ForecastDetailsResponse(f.getId(), f.getCityId(), cityName, f.getDate(), f.getSummary(),
-                f.getWeatherDetail());
+                f.getWeatherDetail(), f.getStationId(), station, latestMeasurement);
     }
 }

@@ -26,6 +26,8 @@ public class Forecast {
     private LocalDate date;
     private String summary;
     private WeatherDetail weatherDetail;
+    /** Station IoT ayant servi de source (facultatif, vérifiée dans l'IoT Sensor Service). */
+    private String stationId;
 
     public Forecast() {
     }
@@ -75,5 +77,13 @@ public class Forecast {
 
     public void setWeatherDetail(WeatherDetail weatherDetail) {
         this.weatherDetail = weatherDetail;
+    }
+
+    public String getStationId() {
+        return stationId;
+    }
+
+    public void setStationId(String stationId) {
+        this.stationId = stationId;
     }
 }

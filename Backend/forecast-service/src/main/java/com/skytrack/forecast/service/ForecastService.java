@@ -9,6 +9,13 @@ import org.springframework.stereotype.Service;
 
 import com.skytrack.forecast.client.CityDto;
 import com.skytrack.forecast.client.LocationGateway;
+import com.skytrack.forecast.client.IotGateway;
+import com.skytrack.forecast.client.MeasurementDto;
+import com.skytrack.forecast.client.StationDto;
+import com.skytrack.forecast.exception.InvalidRemoteResponseException;
+import com.skytrack.forecast.exception.IotUnavailableException;
+import com.skytrack.forecast.exception.StationNotFoundException;
+import com.skytrack.forecast.exception.StationWithoutMeasurementException;
 import com.skytrack.forecast.dto.ForecastDetailsResponse;
 import com.skytrack.forecast.dto.ForecastRequest;
 import com.skytrack.forecast.dto.WeatherDetailRequest;
@@ -33,10 +40,12 @@ public class ForecastService {
 
     private final ForecastRepository repository;
     private final LocationGateway locationGateway;
+    private final IotGateway iotGateway;
 
-    public ForecastService(ForecastRepository repository, LocationGateway locationGateway) {
+    public ForecastService(ForecastRepository repository, LocationGateway locationGateway, IotGateway iotGateway) {
         this.repository = repository;
         this.locationGateway = locationGateway;
+        this.iotGateway = iotGateway;
     }
 
     /** Liste, avec filtres optionnels par ville et/ou par date. */
@@ -57,18 +66,39 @@ public class ForecastService {
         return repository.findById(id).orElseThrow(() -> new ForecastNotFoundException(id));
     }
 
-    /** Prévision + nom de la ville. Mode dégradé : cityName = null si Location ne répond pas. */
+    /**
+     * Prévision enrichie par deux appels Feign : nom de la ville (Location) et station + dernière mesure (IoT).
+     * Mode dégradé : les champs distants valent null si le service correspondant ne répond pas.
+     */
     public ForecastDetailsResponse findDetailsById(String id) {
         Forecast forecast = findById(id);
         String cityName;
         try {
             cityName = locationGateway.findCity(forecast.getCityId()).map(CityDto::name).orElse(null);
-        } catch (LocationUnavailableException e) {
+        } catch (LocationUnavailableException | InvalidRemoteResponseException e) {
             cityName = null;
         }
-        return ForecastDetailsResponse.of(forecast, cityName);
+        StationDto station = null;
+        MeasurementDto latest = null;
+        if (forecast.getStationId() != null) {
+            try {
+                station = iotGateway.findStation(forecast.getStationId()).orElse(null);
+                latest = station == null ? null : iotGateway.latestMeasurement(forecast.getStationId()).orElse(null);
+            } catch (IotUnavailableException | InvalidRemoteResponseException e) {
+                station = null;
+                latest = null;
+            }
+        }
+        return ForecastDetailsResponse.of(forecast, cityName, station, latest);
     }
 
+    /**
+     * Règles de création :
+     * 1. une seule prévision par ville et par date (409) ;
+     * 2. la ville doit exister dans le Location Service (404, 503 s'il ne répond pas) ;
+     * 3. si une station est indiquée, elle doit exister dans l'IoT Sensor Service (404) ;
+     * 4. et avoir envoyé au moins une mesure depuis 24 h (409, 503 si l'IoT ne répond pas).
+     */
     public Forecast create(ForecastRequest request) {
         if (repository.existsByCityIdAndDate(request.cityId(), request.date())) {
             throw new ForecastAlreadyExistsException(request.cityId(), request.date());
@@ -77,8 +107,10 @@ public class ForecastService {
         if (locationGateway.findCity(request.cityId()).isEmpty()) {
             throw new CityNotFoundException(request.cityId());
         }
+        requireActiveStation(request.stationId());
         Forecast forecast = new Forecast(request.cityId(), request.date(), request.summary(),
                 toWeatherDetail(request.weatherDetail()));
+        forecast.setStationId(request.stationId());
         return save(forecast);
     }
 
@@ -95,7 +127,24 @@ public class ForecastService {
         forecast.setDate(request.date());
         forecast.setSummary(request.summary());
         forecast.setWeatherDetail(toWeatherDetail(request.weatherDetail()));
+        if (!Objects.equals(forecast.getStationId(), request.stationId())) {
+            requireActiveStation(request.stationId());
+            forecast.setStationId(request.stationId());
+        }
         return save(forecast);
+    }
+
+    /** Appel synchrone à l'IoT Sensor Service : station existante et active (mesure depuis 24 h). */
+    private void requireActiveStation(String stationId) {
+        if (stationId == null) {
+            return;
+        }
+        if (iotGateway.findStation(stationId).isEmpty()) {
+            throw new StationNotFoundException(stationId);
+        }
+        if (iotGateway.latestMeasurement(stationId).isEmpty()) {
+            throw new StationWithoutMeasurementException(stationId);
+        }
     }
 
     public void delete(String id) {

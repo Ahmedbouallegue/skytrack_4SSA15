@@ -7,6 +7,7 @@ import java.util.List;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -75,6 +76,8 @@ public class ForecastController {
     @ApiResponse(responseCode = "404", description = "Ville inexistante dans le Location Service")
     @ApiResponse(responseCode = "409", description = "Une prévision existe déjà pour cette ville et cette date")
     @ApiResponse(responseCode = "503", description = "Location Service indisponible")
+    @ApiResponse(responseCode = "403", description = "Rôle admin requis")
+    @PreAuthorize("hasRole('admin')")
     public ResponseEntity<Forecast> create(@Valid @RequestBody ForecastRequest request) {
         Forecast created = service.create(request);
         return ResponseEntity.created(URI.create("/api/forecasts/" + created.getId())).body(created);
@@ -86,6 +89,8 @@ public class ForecastController {
     @ApiResponse(responseCode = "400", description = "Données invalides ou cityId modifié")
     @ApiResponse(responseCode = "404", description = "Prévision introuvable")
     @ApiResponse(responseCode = "409", description = "Une prévision existe déjà pour cette ville et cette date")
+    @ApiResponse(responseCode = "403", description = "Rôle admin requis")
+    @PreAuthorize("hasRole('admin')")
     public Forecast update(@PathVariable String id, @Valid @RequestBody ForecastRequest request) {
         return service.update(id, request);
     }
@@ -95,6 +100,8 @@ public class ForecastController {
     @Operation(summary = "Supprimer une prévision")
     @ApiResponse(responseCode = "204", description = "Prévision supprimée")
     @ApiResponse(responseCode = "404", description = "Prévision introuvable")
+    @ApiResponse(responseCode = "403", description = "Rôle admin requis")
+    @PreAuthorize("hasRole('admin')")
     public void delete(@PathVariable String id) {
         service.delete(id);
     }

@@ -221,6 +221,68 @@ Le service n'a pas encore d'API métier : les requêtes mesurées sont des appel
 | `/actuator/info` | ![info](docs/captures/info.png) |
 | `/actuator/metrics/http.server.requests` | ![metrics](docs/captures/metrics.png) |
 
+## 7. Sécurité (Keycloak, OAuth2 Resource Server)
+
+Le service valide les **JWT émis par Keycloak** (realm `SkyTrack`, client `forecast-service`).
+Les rôles du client (`resource_access.forecast-service.roles`) sont convertis en `ROLE_admin` / `ROLE_user`
+par `KeycloakRolesConverter`.
+
+| Requête | Accès |
+|---|---|
+| `/actuator/**`, `/swagger-ui.html`, `/v3/api-docs/**` | public (tableau de bord, Eureka, documentation) |
+| `GET /api/forecasts`, `GET /api/forecasts/{id}`, `GET /api/forecasts/{id}/details` | tout token valide (rôle `user` ou `admin`) |
+| `POST`, `PUT`, `DELETE /api/forecasts/**` | rôle **`admin`** (`@PreAuthorize`) |
+
+Réponses d'erreur au format `ApiError` : **401** (token absent, invalide ou expiré), **403** (rôle admin requis).
+Le token est transmis tel quel par l'API Gateway (en-tête `Authorization`).
+
+### Mise en place
+
+1. Keycloak 26 en local (port 8089, le 8080 étant celui de l'API Gateway) :
+   ```bash
+   docker run -d --name keycloak -p 8089:8080 \
+     -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
+     quay.io/keycloak/keycloak:26.0 start-dev
+   ```
+2. Realm, client, rôles et comptes de test : `bash Backend/forecast-service/keycloak/setup-keycloak.sh`
+   (affiche le secret du client à la fin).
+
+| Compte de test | Mot de passe | Rôle |
+|---|---|---|
+| `admin` | `admin` | `admin` |
+| `user` | `user` | `user` |
+
+Configuration (`application.properties`, surchargeable par variables d'environnement) :
+
+| Propriété | Variable | Défaut |
+|---|---|---|
+| `spring.security.oauth2.resourceserver.jwt.issuer-uri` | `KEYCLOAK_ISSUER_URI` | `http://localhost:8089/realms/SkyTrack` |
+| `spring.security.oauth2.resourceserver.jwt.jwk-set-uri` | `KEYCLOAK_JWK_SET_URI` | `http://localhost:8089/realms/SkyTrack/protocol/openid-connect/certs` |
+
+Dans Docker, garder `KEYCLOAK_ISSUER_URI` égal à l'adresse utilisée pour **obtenir** le token
+(claim `iss`, ex. `http://localhost:8089/...`) et pointer `KEYCLOAK_JWK_SET_URI` vers `http://keycloak:8080/realms/SkyTrack/protocol/openid-connect/certs`.
+
+### Obtenir un token (Postman ou curl)
+
+Postman : Authorization > OAuth 2.0 > Grant type **Password Credentials**,
+Access Token URL `http://localhost:8089/realms/SkyTrack/protocol/openid-connect/token`,
+Client ID `forecast-service`, Client Secret (onglet Credentials du client), Username / Password `admin` / `admin`.
+Swagger : bouton **Authorize**, coller l'access token.
+
+```bash
+TOKEN=$(curl -s -u "forecast-service:<client-secret>" -d grant_type=password -d username=admin -d password=admin \
+  http://localhost:8089/realms/SkyTrack/protocol/openid-connect/token | python -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
+curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/forecasts
+```
+
+### Résultats des tests
+
+- Tests automatisés (`ForecastSecurityTest`, MockMvc + JWT simulés) : sans token 401, lecture avec `user` 200,
+  création avec `user` 403, création avec `admin` 201, suppression sans rôle 403. 17 tests au total, tous verts.
+- Test réel (Keycloak + Eureka + Location + API Gateway) : sans token **401** ; `user` lit **200** mais `POST`/`DELETE` **403** ;
+  `admin` crée **201** via la gateway, `/details` renvoie toujours `cityName` (Feign vers Location), supprime **204** ;
+  `/actuator/health` et `/v3/api-docs` restent publics (**200**).
+
 ### Équipe SkyTrack
 
 Med Dhia Allagui (Forecast) · Yasmine Fehri (Alert & Notification) · Ahmed Bouallegue (User) · Abdallah Grissa (Analytics & Preferences) · Yassine Wesslati (IoT Sensor) · Salim Khaldi (Location)

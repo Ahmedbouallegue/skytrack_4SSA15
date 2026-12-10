@@ -64,6 +64,19 @@ services:
       timeout: 5s
       retries: 20
 
+  rabbitmq:
+    image: rabbitmq:3-management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   # =========================
   # EUREKA DISCOVERY SERVER
   # =========================
@@ -83,10 +96,15 @@ services:
       - "8085:8085"
     environment:
       SPRING_MONGODB_URI: mongodb://mongodb:27017/skytrack_preferences
+      RABBITMQ_HOST: rabbitmq
       SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka:8761/eureka/"}}}}'
     depends_on:
-      - mongodb
-      - eureka
+      mongodb:
+        condition: service_started
+      eureka:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
 
   # =========================
   # EVENT SERVICE
@@ -120,9 +138,12 @@ services:
       INFLUX_TOKEN: skytrack-dev-token
       INFLUX_ORG: skytrack
       INFLUX_BUCKET: sensors
+      RABBITMQ_HOST: rabbitmq
       SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka:8761/eureka/"}}}}'
     depends_on:
       influxdb:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
       eureka:
         condition: service_started
@@ -211,3 +232,4 @@ volumes:
   postgres-location-data:
   influxdb-data:
   influxdb-config:
+  rabbitmq-data:

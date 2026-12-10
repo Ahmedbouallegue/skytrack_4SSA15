@@ -1,0 +1,96 @@
+<div class="page-header">
+  <div>
+    <nav aria-label="Fil d’Ariane"><ol class="breadcrumb">
+      <li class="breadcrumb-item"><a routerLink="/admin">Accueil</a></li>
+      <li class="breadcrumb-item"><a routerLink="/admin/evenements">Événements</a></li>
+      <li class="breadcrumb-item active" aria-current="page">{{ event()?.name ?? 'Événement ' + id }}</li>
+    </ol></nav>
+    <h1 class="page-title">{{ event()?.name ?? 'Événement ' + id }}</h1>
+    <p class="page-sub">
+      @if (event(); as e) { {{ e.startDate | date: 'EEEE d MMMM y, HH:mm' }} · cityId {{ e.cityId }} } @else { Inscriptions de l’événement }
+    </p>
+  </div>
+  <div class="page-actions d-flex flex-wrap gap-2">
+    <a class="btn btn-light" routerLink="/admin/evenements"><i class="bi bi-arrow-left" aria-hidden="true"></i>Retour</a>
+    <button class="btn btn-light" type="button" (click)="load()"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Actualiser</button>
+  </div>
+</div>
+
+@if (event(); as e) {
+  <div class="row g-4">
+    <div class="col-xl-4">
+      <section class="card" aria-labelledby="info-title">
+        <div class="card-header">
+          <div><h2 class="section-title" id="info-title">Informations</h2><p class="card-sub">id <span class="id-chip">{{ e.id }}</span></p></div>
+          @if (past()) {
+            <span class="status status-neutral"><i class="bi bi-clock-history" aria-hidden="true"></i>Passé</span>
+          } @else if (full()) {
+            <span class="status status-serious"><i class="bi bi-door-closed-fill" aria-hidden="true"></i>Complet</span>
+          } @else {
+            <span class="status status-good"><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Ouvert</span>
+          }
+        </div>
+        <div class="card-body">
+          @if (e.description) { <p class="small">{{ e.description }}</p> }
+          <dl class="kv">
+            <dt>Ville</dt><dd>cityId {{ e.cityId }}</dd>
+            <dt>Organisateur</dt><dd>userId {{ e.organizerId }}</dd>
+            <dt>Début</dt><dd>{{ e.startDate | date: 'd MMM y, HH:mm' }}</dd>
+            <dt>Capacité</dt><dd>{{ e.capacity }}</dd>
+            <dt>Inscrits</dt><dd>{{ e.registeredCount }}</dd>
+            <dt>Places libres</dt><dd>{{ e.remainingPlaces }}</dd>
+          </dl>
+          <div class="progress mt-3" role="progressbar" aria-label="Remplissage" [attr.aria-valuenow]="fill()" aria-valuemin="0" aria-valuemax="100">
+            <div class="progress-bar" [style.width.%]="fill()"></div>
+          </div>
+          <div class="small text-3 mt-1">{{ fill() }} % de remplissage</div>
+        </div>
+      </section>
+
+      <section class="card mt-4" aria-labelledby="reg-form-title">
+        <div class="card-header"><div><h2 class="section-title" id="reg-form-title">Inscrire un utilisateur</h2><p class="card-sub">Une seule inscription par utilisateur, jamais au-delà de la capacité</p></div></div>
+        <form class="card-body" [formGroup]="form" (ngSubmit)="register()" [class.was-validated]="submitted()" novalidate>
+          <label class="form-label" for="reg-user">Utilisateur (userId)</label>
+          <div class="d-flex gap-2 align-items-start">
+            <div class="flex-grow-1">
+              <input class="form-control" id="reg-user" type="number" min="1" step="1" formControlName="userId" required>
+              <div class="invalid-feedback">Un identifiant positif.</div>
+            </div>
+            <button class="btn btn-primary" type="submit"><i class="bi bi-person-plus" aria-hidden="true"></i>Inscrire</button>
+          </div>
+          @if (full()) { <div class="form-text">Événement complet : le serveur refusera l’inscription (409).</div> }
+        </form>
+      </section>
+    </div>
+
+    <div class="col-xl-8">
+      <section class="card table-card" aria-labelledby="reg-title">
+        <div class="card-header"><div><h2 class="section-title" id="reg-title">Inscriptions</h2><p class="card-sub">{{ registrations().length }} sur {{ e.capacity }} places</p></div></div>
+        <div class="table-responsive">
+          <table class="table table-hover">
+            <thead><tr><th scope="col">ID</th><th scope="col">Utilisateur</th><th scope="col">Inscrit le</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+            <tbody>
+              @for (r of registrations(); track r.id) {
+                <tr>
+                  <td><span class="id-chip">{{ r.id }}</span></td>
+                  <td class="cell-main">userId {{ r.userId }}</td>
+                  <td class="small">{{ r.registeredAt | date: 'd MMM y, HH:mm' }}</td>
+                  <td class="text-end">
+                    <button type="button" class="btn btn-sm btn-danger-soft btn-icon" [attr.aria-label]="'Annuler l’inscription de l’utilisateur ' + r.userId" (click)="askCancel(cancelModal, r)"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          @if (!registrations().length) { <st-empty-state label="Aucune inscription" [failed]="regsFailed()" /> }
+        </div>
+      </section>
+    </div>
+  </div>
+} @else {
+  <section class="card"><st-empty-state label="Chargement…" [failed]="failed()" /></section>
+}
+
+<st-modal #cancelModal heading="Annuler l’inscription ?" submitLabel="Annuler l’inscription" [danger]="true" [action]="confirmCancel" (done)="load()">
+  <p class="mb-0">L’utilisateur {{ toCancel()?.userId }} perd sa place, qui redevient libre.</p>
+</st-modal>

@@ -4,6 +4,11 @@ export const ADMIN_ROUTES: Routes = [
   {
     path: 'evenements',
     title: 'Événements · SkyTrack',
-    loadComponent: () => import('./pages/admin/event.page').then((m) => m.EventPage),
+    loadComponent: () => import('./pages/admin/event-list.page').then((m) => m.EventListPage),
+  },
+  {
+    path: 'evenements/:id',
+    title: 'Inscriptions · SkyTrack',
+    loadComponent: () => import('./pages/admin/event-detail.page').then((m) => m.EventDetailPage),
   },
 ];

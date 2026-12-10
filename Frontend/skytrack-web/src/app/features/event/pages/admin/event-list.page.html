@@ -1,0 +1,90 @@
+<st-page-header heading="Événements" sub="Événements organisés dans les villes du référentiel et leurs inscriptions (1..*).">
+  <button class="btn btn-light" type="button" (click)="load()"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Actualiser</button>
+  <button class="btn btn-primary" type="button" (click)="open(eventModal)"><i class="bi bi-plus-lg" aria-hidden="true"></i>Nouvel événement</button>
+</st-page-header>
+
+<div class="row g-3 mb-4">
+  @for (s of stats(); track s.label) {
+    <div class="col-6 col-xl-3">
+      <div class="stat">
+        <div class="stat-head"><span class="stat-label">{{ s.label }}</span><span class="stat-icon"><i class="bi" [class]="s.icon" aria-hidden="true"></i></span></div>
+        <div class="stat-value tabular">{{ s.value }}</div>
+        <div class="stat-foot"><span class="text-3">{{ s.foot }}</span></div>
+      </div>
+    </div>
+  }
+</div>
+
+<section class="card table-card" aria-labelledby="ev-title">
+  <div class="card-header">
+    <div><h2 class="section-title" id="ev-title">Liste des événements</h2><p class="card-sub">{{ filtered().length }} sur {{ events().length }}, triés par date</p></div>
+    <div class="filter-bar">
+      <label class="visually-hidden" for="ev-city">Filtrer par ville</label>
+      <select #ci class="form-select" id="ev-city" (change)="city.set(ci.value ? +ci.value : null)">
+        <option value="">Toutes les villes</option>
+        @for (id of cityIds(); track id) { <option [value]="id">cityId {{ id }}</option> }
+      </select>
+      <div class="search-wrap">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <label class="visually-hidden" for="ev-q">Rechercher un événement</label>
+        <input #q class="form-control" id="ev-q" type="search" placeholder="Rechercher un événement…" (input)="query.set(q.value)">
+      </div>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover">
+      <thead><tr><th scope="col">ID</th><th scope="col">Événement</th><th scope="col">Ville</th><th scope="col">Date</th><th scope="col">Places</th><th scope="col">Statut</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>
+        @for (e of filtered(); track e.id) {
+          <tr>
+            <td><span class="id-chip">{{ e.id }}</span></td>
+            <td>
+              <a class="cell-main d-block text-decoration-none" [routerLink]="['/admin/evenements', e.id]">{{ e.name }}</a>
+              <span class="cell-sub">Organisateur <span class="id-chip">{{ e.organizerId }}</span></span>
+            </td>
+            <td><span class="badge-soft">cityId {{ e.cityId }}</span></td>
+            <td class="small text-nowrap">{{ e.startDate | date: 'd MMM y, HH:mm' }}</td>
+            <td class="text-nowrap">
+              <div class="d-flex justify-content-between gap-3 small"><span class="tabular">{{ e.registeredCount }} / {{ e.capacity }}</span><span class="text-3">{{ e.remainingPlaces }} libre(s)</span></div>
+              <div class="progress mt-1" role="progressbar" [attr.aria-label]="'Remplissage de ' + e.name" [attr.aria-valuenow]="fill(e)" aria-valuemin="0" aria-valuemax="100">
+                <div class="progress-bar" [style.width.%]="fill(e)"></div>
+              </div>
+            </td>
+            <td>
+              @if (isPast(e)) {
+                <span class="status status-neutral"><i class="bi bi-clock-history" aria-hidden="true"></i>Passé</span>
+              } @else if (e.remainingPlaces <= 0) {
+                <span class="status status-serious"><i class="bi bi-door-closed-fill" aria-hidden="true"></i>Complet</span>
+              } @else {
+                <span class="status status-good"><i class="bi bi-check-circle-fill" aria-hidden="true"></i>Ouvert</span>
+              }
+            </td>
+            <td class="text-end text-nowrap">
+              <a class="btn btn-sm btn-light btn-icon" [routerLink]="['/admin/evenements', e.id]" [attr.aria-label]="'Inscriptions de ' + e.name"><i class="bi bi-people" aria-hidden="true"></i></a>
+              <button type="button" class="btn btn-sm btn-light btn-icon" [attr.aria-label]="'Modifier ' + e.name" (click)="open(eventModal, e)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+              <button type="button" class="btn btn-sm btn-danger-soft btn-icon" [attr.aria-label]="'Supprimer ' + e.name" (click)="askDelete(deleteModal, e)"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    @if (!filtered().length) { <st-empty-state label="Aucun événement" [failed]="failed()" /> }
+  </div>
+</section>
+
+<st-modal #eventModal [formGroup]="form" [heading]="editing() ? 'Modifier l’événement' : 'Nouvel événement'" [action]="save" (done)="load()">
+  <div class="row g-3">
+    <div class="col-12"><label class="form-label" for="ev-name">Nom</label><input class="form-control" id="ev-name" formControlName="name" maxlength="150" required><div class="invalid-feedback">Le nom est obligatoire (150 caractères au plus).</div></div>
+    <div class="col-12"><label class="form-label" for="ev-desc">Description</label><textarea class="form-control" id="ev-desc" rows="3" formControlName="description" maxlength="1000"></textarea></div>
+    <div class="col-sm-6"><label class="form-label" for="ev-cityid">Ville (cityId)</label><input class="form-control" id="ev-cityid" type="number" min="1" step="1" formControlName="cityId" required><div class="invalid-feedback">Un identifiant positif.</div></div>
+    <div class="col-sm-6"><label class="form-label" for="ev-org">Organisateur (userId)</label><input class="form-control" id="ev-org" type="number" min="1" step="1" formControlName="organizerId" required><div class="invalid-feedback">Un identifiant positif.</div></div>
+    <div class="col-sm-7"><label class="form-label" for="ev-date">Début</label><input class="form-control" id="ev-date" type="datetime-local" formControlName="startDate" required><div class="invalid-feedback">La date est obligatoire.</div></div>
+    <div class="col-sm-5"><label class="form-label" for="ev-cap">Capacité</label><input class="form-control" id="ev-cap" type="number" min="1" step="1" formControlName="capacity" required><div class="invalid-feedback">Au moins 1 place.</div>
+      @if (editing(); as e) { <div class="form-text">{{ e.registeredCount }} inscrit(s) : minimum autorisé.</div> }
+    </div>
+  </div>
+</st-modal>
+
+<st-modal #deleteModal heading="Supprimer ?" submitLabel="Supprimer" [danger]="true" [action]="confirmDelete" (done)="load()">
+  <p class="mb-0">{{ toDelete()?.name }} et ses {{ toDelete()?.registeredCount }} inscription(s) : cette action est définitive.</p>
+</st-modal>

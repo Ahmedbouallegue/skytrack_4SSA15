@@ -41,7 +41,23 @@
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-validation</artifactId>
+		</dependency>
+		<!-- Spring AMQP : communication avec RabbitMQ (RabbitTemplate, @RabbitListener).
+		     Depuis Spring Boot 4.2, spring-boot-starter-amqp ne fournit plus que le client AMQP 1.0 generique :
+		     le starter RabbitMQ (spring-rabbit) est spring-boot-starter-rabbitmq. -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-rabbitmq</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springdoc</groupId>
+			<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+			<version>3.2.1</version>
 		</dependency>
 		<dependency>
 			<groupId>org.springframework.cloud</groupId>

@@ -1,0 +1,16 @@
+# Angular dependencies
+node_modules/
+
+# Angular cache and build output
+.angular/
+dist/
+
+# Java build output
+target/
+
+# IDE files
+.idea/
+
+# Local environment files
+.env
+.env.local

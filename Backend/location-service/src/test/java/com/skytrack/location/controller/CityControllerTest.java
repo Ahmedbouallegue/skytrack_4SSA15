@@ -1,5 +1,8 @@
 package com.skytrack.location.controller;
 
+import com.skytrack.location.security.SecurityConfig;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithMockUser;
 import com.skytrack.location.dto.CityRequest;
 import com.skytrack.location.dto.CityResponse;
 import com.skytrack.location.exception.ResourceNotFoundException;
@@ -27,6 +30,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(CityController.class)
+@Import(SecurityConfig.class)
+@WithMockUser(roles = "ADMIN")
 class CityControllerTest {
 
     @Autowired

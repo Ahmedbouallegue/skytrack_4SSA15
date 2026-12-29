@@ -12,9 +12,11 @@
       @for (group of nav; track group.section) {
         <div class="nav-section">{{ group.section }}</div>
         @for (l of group.links; track l.path) {
+          @if (!l.adminOnly || auth.isAdmin()) {
           <a class="side-link" [routerLink]="l.path" routerLinkActive ariaCurrentWhenActive="page" [routerLinkActiveOptions]="{ exact: true }">
             <i class="bi" [class]="l.icon" aria-hidden="true"></i><span>{{ l.label }}</span><span class="side-port" aria-hidden="true">:{{ l.port }}</span>
           </a>
+          }
         }
       }
     </nav>
@@ -35,6 +37,8 @@
           </div>
         </div>
       </div>
+      <span>{{ auth.username() }} · {{ auth.isAdmin() ? 'Administrateur' : 'Utilisateur' }}</span>
+      <button class="btn btn-light btn-sm" type="button" (click)="logout()">Déconnexion</button>
     </header>
     <main #main id="main" class="app-content" tabindex="-1"><router-outlet /></main>
   </div>

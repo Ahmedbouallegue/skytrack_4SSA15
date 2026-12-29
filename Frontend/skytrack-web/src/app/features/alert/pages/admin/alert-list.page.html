@@ -1,6 +1,8 @@
 <st-page-header heading="Alertes et notifications" sub="Une alerte climatique déclenche une notification pour chaque utilisateur concerné.">
   <button class="btn btn-light" type="button" (click)="refresh()"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Actualiser</button>
-  <button class="btn btn-primary" type="button" (click)="openForm(formModal)"><i class="bi bi-megaphone" aria-hidden="true"></i>Déclencher une alerte</button>
+  @if (auth.isAdmin()) {
+    <button class="btn btn-primary" type="button" (click)="openForm(formModal)"><i class="bi bi-megaphone" aria-hidden="true"></i>Déclencher une alerte</button>
+  }
 </st-page-header>
 
 <section class="card table-card mb-4" aria-labelledby="al-title">
@@ -30,9 +32,15 @@
             <td><st-status-chip [severity]="a.severity" /></td>
             <td class="text-2 text-nowrap">{{ a.createdAt | date: 'd MMM, HH:mm' }}</td>
             <td class="text-end text-nowrap">
-              <button type="button" class="btn btn-sm btn-light" (click)="showDetails(a.id)">Détails</button>
-              <button type="button" class="btn btn-sm btn-light btn-icon" aria-label="Modifier l’alerte" (click)="openForm(formModal, a.id)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
-              <button type="button" class="btn btn-sm btn-danger-soft btn-icon" aria-label="Supprimer l’alerte" (click)="askDelete(deleteModal, 'alert', a.id)"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+              @if (auth.isAdmin()) {
+                <button type="button" class="btn btn-sm btn-light" (click)="showDetails(a.id)">Détails</button>
+              }
+              @if (auth.isAdmin()) {
+                <button type="button" class="btn btn-sm btn-light btn-icon" aria-label="Modifier l’alerte" (click)="openForm(formModal, a.id)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+              }
+              @if (auth.isAdmin()) {
+                <button type="button" class="btn btn-sm btn-danger-soft btn-icon" aria-label="Supprimer l’alerte" (click)="askDelete(deleteModal, 'alert', a.id)"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+              }
             </td>
           </tr>
         }
@@ -42,6 +50,7 @@
   </div>
 </section>
 
+@if (auth.isAdmin()) {
 @if (details(); as d) {
   <section class="card mb-4" aria-labelledby="det-title">
     <div class="card-header">
@@ -50,7 +59,9 @@
         <p class="card-sub">{{ d.city ? d.city.name + ' (' + d.city.latitude + ', ' + d.city.longitude + ')' : 'Ville indisponible' }} · {{ d.notificationCount }} notification(s), {{ d.readCount }} lue(s)</p>
       </div>
       <div class="d-flex gap-2">
-        <button class="btn btn-sm btn-primary" type="button" (click)="openNotify(notifyModal)"><i class="bi bi-send" aria-hidden="true"></i>Notifier</button>
+        @if (auth.isAdmin()) {
+          <button class="btn btn-sm btn-primary" type="button" (click)="openNotify(notifyModal)"><i class="bi bi-send" aria-hidden="true"></i>Notifier</button>
+        }
         <button class="btn btn-sm btn-light" type="button" (click)="details.set(null)">Fermer</button>
       </div>
     </div>
@@ -84,11 +95,15 @@
         </span>
         <button type="button" class="btn btn-sm btn-light" (click)="openNotification(n.id)">Ouvrir</button>
         <button type="button" class="btn btn-sm btn-light" [disabled]="n.read" (click)="markRead(n.id)">Marquer comme lu</button>
-        <button type="button" class="btn btn-sm btn-danger-soft btn-icon" aria-label="Supprimer la notification" (click)="askDelete(deleteModal, 'notification', n.id)"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+        @if (auth.isAdmin()) {
+          <button type="button" class="btn btn-sm btn-danger-soft btn-icon" aria-label="Supprimer la notification" (click)="askDelete(deleteModal, 'notification', n.id)"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+        }
       </div>
     } @empty { <st-empty-state label="Aucune notification" [failed]="notificationsFailed()" /> }
   </div>
 </section>
+
+}
 
 <st-modal #formModal [formGroup]="form" [heading]="editId() === null ? 'Déclencher une alerte' : 'Modifier l’alerte'" [submitLabel]="editId() === null ? 'Déclencher' : 'Enregistrer'" [action]="save" (done)="refresh()">
   <div class="row g-3">

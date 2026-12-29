@@ -1,6 +1,10 @@
 <st-page-header heading="Villes et régions" sub="Référentiel partagé : les autres services n’utilisent que le cityId.">
-  <button class="btn btn-light" type="button" (click)="openRegion(regionModal)"><i class="bi bi-map" aria-hidden="true"></i>Nouvelle région</button>
-  <button class="btn btn-primary" type="button" (click)="openCity(cityModal)"><i class="bi bi-plus-lg" aria-hidden="true"></i>Nouvelle ville</button>
+  @if (auth.isAdmin()) {
+    <button class="btn btn-light" type="button" (click)="openRegion(regionModal)"><i class="bi bi-map" aria-hidden="true"></i>Nouvelle région</button>
+  }
+  @if (auth.isAdmin()) {
+    <button class="btn btn-primary" type="button" (click)="openCity(cityModal)"><i class="bi bi-plus-lg" aria-hidden="true"></i>Nouvelle ville</button>
+  }
 </st-page-header>
 
 <div class="row g-4">
@@ -23,8 +27,12 @@
             <button type="button" class="btn btn-ghost flex-grow-1 text-start" [attr.aria-pressed]="selected()?.id === r.id" (click)="select(r.id)">
               <span class="cell-main d-block">{{ r.name }}</span><span class="cell-sub">{{ r.country }} · id <span class="id-chip">{{ r.id }}</span></span>
             </button>
-            <button type="button" class="btn btn-sm btn-light btn-icon" [attr.aria-label]="'Modifier ' + r.name" (click)="openRegion(regionModal, r.id)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
-            <button type="button" class="btn btn-sm btn-danger-soft btn-icon" [attr.aria-label]="'Supprimer ' + r.name" (click)="askDelete(deleteModal, 'region', r)"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+            @if (auth.isAdmin()) {
+              <button type="button" class="btn btn-sm btn-light btn-icon" [attr.aria-label]="'Modifier ' + r.name" (click)="openRegion(regionModal, r.id)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+            }
+            @if (auth.isAdmin()) {
+              <button type="button" class="btn btn-sm btn-danger-soft btn-icon" [attr.aria-label]="'Supprimer ' + r.name" (click)="askDelete(deleteModal, 'region', r)"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+            }
           </div>
         } @empty {
           <st-empty-state label="Aucune région" [failed]="regionsFailed()" />
@@ -54,8 +62,12 @@
                 <td class="num font-mono small">{{ c.latitude | number: '1.4-4' }}</td>
                 <td class="num font-mono small">{{ c.longitude | number: '1.4-4' }}</td>
                 <td class="text-end text-nowrap">
-                  <button type="button" class="btn btn-sm btn-light btn-icon" [attr.aria-label]="'Modifier ' + c.name" (click)="openCity(cityModal, c.id)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
-                  <button type="button" class="btn btn-sm btn-danger-soft btn-icon" [attr.aria-label]="'Supprimer ' + c.name" (click)="askDelete(deleteModal, 'city', c)"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+                  @if (auth.isAdmin()) {
+                    <button type="button" class="btn btn-sm btn-light btn-icon" [attr.aria-label]="'Modifier ' + c.name" (click)="openCity(cityModal, c.id)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+                  }
+                  @if (auth.isAdmin()) {
+                    <button type="button" class="btn btn-sm btn-danger-soft btn-icon" [attr.aria-label]="'Supprimer ' + c.name" (click)="askDelete(deleteModal, 'city', c)"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+                  }
                 </td>
               </tr>
             }

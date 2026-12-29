@@ -12,7 +12,7 @@ import jakarta.validation.constraints.NotNull;
 @Measurement(name = "sensor_measurements")
 public class SensorMeasurement {
 
-    @Column(timestamp = true)
+    @Column(name = "_time", timestamp = true)
     private Instant timestamp;
 
     @Column(name = "stationId", tag = true)

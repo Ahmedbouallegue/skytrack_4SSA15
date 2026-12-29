@@ -15,6 +15,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 
@@ -44,13 +45,16 @@ public class AlertService {
     /** Creates the alert (after checking the city exists) and notifies {@code userIds} if given. */
     public AlertResponse create(AlertRequest request) {
         Optional<CityDto> city = remoteReferences.requireCity(request.cityId());
+        List<Long> recipients = request.userIds() == null
+                ? List.of() : List.copyOf(new LinkedHashSet<>(request.userIds()));
+        recipients.forEach(remoteReferences::requireUser);
 
         Alert alert = alertRepository.save(new Alert(
                 request.cityId(), request.type().trim(), request.severity(), LocalDateTime.now(clock)));
 
-        if (request.userIds() != null && !request.userIds().isEmpty()) {
+        if (!recipients.isEmpty()) {
             String message = messageOrDefault(request.message(), alert, city.orElse(null));
-            notificationService.notifyUsers(alert, request.userIds(), message);
+            notificationService.saveForValidatedRecipients(alert, recipients, message);
         }
         return AlertResponse.from(alert);
     }

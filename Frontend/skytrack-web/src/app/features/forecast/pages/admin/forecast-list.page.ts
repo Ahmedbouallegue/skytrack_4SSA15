@@ -1,3 +1,4 @@
+import { AuthService } from '../../../../core/auth/auth.service';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
@@ -15,6 +16,7 @@ import { Forecast, ForecastRequest } from '../../models/forecast.model';
   templateUrl: './forecast-list.page.html',
 })
 export class ForecastListPage {
+  protected readonly auth = inject(AuthService);
   private readonly api = inject(ForecastApiService);
   private readonly fb = inject(NonNullableFormBuilder);
 

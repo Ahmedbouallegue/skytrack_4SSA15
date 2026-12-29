@@ -1,5 +1,7 @@
 package com.skytrack.forecast.controller;
 
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import org.springframework.security.access.prepost.PreAuthorize;
 import java.net.URI;
 import java.time.LocalDate;
 import java.util.List;
@@ -29,6 +31,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 
 @RestController
+@SecurityRequirement(name = "bearerAuth")
 @RequestMapping("/api/forecasts")
 @Tag(name = "Prévisions", description = "Prévisions météo par ville (Forecast Service)")
 public class ForecastController {
@@ -39,6 +42,7 @@ public class ForecastController {
         this.service = service;
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     @GetMapping
     @Operation(summary = "Lister les prévisions", description = "Filtres optionnels : cityId et/ou date")
     @ApiResponse(responseCode = "200", description = "Liste des prévisions (éventuellement vide)")
@@ -50,6 +54,7 @@ public class ForecastController {
         return service.findAll(cityId, date);
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     @GetMapping("/{id}")
     @Operation(summary = "Récupérer une prévision par identifiant")
     @ApiResponse(responseCode = "200", description = "Prévision trouvée")
@@ -58,6 +63,13 @@ public class ForecastController {
         return service.findById(id);
     }
 
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
+    @GetMapping("/{id}/details")
+    public ForecastService.Details details(@PathVariable String id) {
+        return service.details(id);
+    }
+
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping
     @Operation(summary = "Créer une prévision")
     @ApiResponse(responseCode = "201", description = "Prévision créée (en-tête Location)")
@@ -68,6 +80,7 @@ public class ForecastController {
         return ResponseEntity.created(URI.create("/api/forecasts/" + created.getId())).body(created);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/{id}")
     @Operation(summary = "Modifier une prévision", description = "Le cityId n'est pas modifiable")
     @ApiResponse(responseCode = "200", description = "Prévision modifiée")
@@ -78,6 +91,7 @@ public class ForecastController {
         return service.update(id, request);
     }
 
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(summary = "Supprimer une prévision")

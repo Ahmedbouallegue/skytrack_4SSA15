@@ -1,3 +1,4 @@
+import { AuthService } from '../../../../core/auth/auth.service';
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
@@ -17,6 +18,7 @@ import { Alert, AlertDetails, AlertRequest, Notification, Severity, parseIds } f
   templateUrl: './alert-list.page.html',
 })
 export class AlertListPage {
+  protected readonly auth = inject(AuthService);
   private readonly api = inject(AlertApiService);
   private readonly fb = inject(NonNullableFormBuilder);
 
@@ -61,6 +63,7 @@ export class AlertListPage {
     });
   }
   protected loadNotifications(): void {
+    if (!this.auth.isAdmin()) return;
     const userId = this.userId();
     this.api.getNotifications({ ...(userId && { userId }), ...(this.read && { read: this.read }) }).subscribe({
       next: (l) => { this.notifications.set(l); this.notificationsFailed.set(false); },

@@ -1,5 +1,9 @@
 # SkyTrack
 
+Pour démarrer la pile sécurisée et effectuer la validation Keycloak, consulter le [guide d’intégration](Documentation/keycloak-integration.md).
+
+Pour présenter l’analyse météo, OpenFeign et RabbitMQ, consulter le [guide de communication distribuée](Documentation/distributed-communication.md).
+
 ## 🎯 Objectif du projet
 
 **SkyTrack** est une plateforme moderne de gestion, de surveillance et d'analyse météorologique. Elle repose sur une **architecture microservices** : le système est découpé en **7 services indépendants** : les 6 services initiaux (un par membre de l'équipe), auxquels s'ajoute l'**Event Service**. Chaque service possède sa propre base de données (PostgreSQL, MongoDB ou InfluxDB) et communique avec les autres via des appels REST (OpenFeign) en échangeant uniquement des identifiants logiques.

@@ -1,5 +1,8 @@
 package com.skytrack.alertnotification.controller;
 
+import com.skytrack.alertnotification.security.SecurityConfig;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithMockUser;
 import com.skytrack.alertnotification.dto.AlertRequest;
 import com.skytrack.alertnotification.dto.AlertResponse;
 import com.skytrack.alertnotification.exception.RemoteServiceUnavailableException;
@@ -25,6 +28,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(AlertController.class)
+@Import(SecurityConfig.class)
+@WithMockUser(roles = "ADMIN")
 class AlertControllerTest {
 
     @Autowired MockMvc mvc;

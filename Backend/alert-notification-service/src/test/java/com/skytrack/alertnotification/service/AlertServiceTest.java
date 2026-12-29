@@ -25,10 +25,11 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -75,7 +76,7 @@ class AlertServiceTest {
         assertThat(response.createdAt()).isEqualTo(LocalDateTime.of(2026, 7, 1, 10, 0));
 
         ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
-        verify(notificationService).notifyUsers(any(Alert.class), eq(List.of(1L, 2L)), message.capture());
+        verify(notificationService).saveForValidatedRecipients(any(Alert.class), eq(List.of(1L, 2L)), message.capture());
         assertThat(message.getValue()).isEqualTo("Alerte CANICULE (HIGH) pour Tunis");
     }
 
@@ -86,7 +87,7 @@ class AlertServiceTest {
 
         service.create(new AlertRequest(5L, "TEMPETE", "LOW", null, null));
 
-        verify(notificationService, never()).notifyUsers(any(), anyCollection(), anyString());
+        verify(notificationService, never()).saveForValidatedRecipients(any(), anyList(), anyString());
     }
 
     @Test
@@ -97,6 +98,19 @@ class AlertServiceTest {
                 .isInstanceOf(ResourceNotFoundException.class)
                 .hasMessageContaining("City");
         verify(alertRepository, never()).save(any());
+    }
+
+    @Test
+    void create_unknownRecipient_savesNeitherAlertNorNotifications() {
+        when(remoteReferences.requireCity(5L)).thenReturn(Optional.empty());
+        doThrow(new ResourceNotFoundException("User", 99L)).when(remoteReferences).requireUser(99L);
+        org.mockito.Mockito.doNothing().when(remoteReferences).requireUser(1L);
+
+        assertThatThrownBy(() -> service.create(
+                new AlertRequest(5L, "TEMPETE", "LOW", List.of(1L, 99L), null)))
+                .isInstanceOf(ResourceNotFoundException.class);
+        verify(alertRepository, never()).save(any());
+        verify(notificationService, never()).saveForValidatedRecipients(any(), anyList(), anyString());
     }
 
     @Test

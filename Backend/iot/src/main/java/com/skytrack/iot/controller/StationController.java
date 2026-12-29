@@ -1,5 +1,7 @@
 package com.skytrack.iot.controller;
 
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import org.springframework.security.access.prepost.PreAuthorize;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -27,6 +29,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
 
 @RestController
+@SecurityRequirement(name = "bearerAuth")
 @RequestMapping("/api/stations")
 @Tag(name = "Station", description = "Stations météo et mesures")
 public class StationController {
@@ -40,6 +43,7 @@ public class StationController {
     }
 
     @Operation(summary = "Lister les stations")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     @GetMapping
     public List<Station> getStations() {
         return repository.findStations();
@@ -48,6 +52,7 @@ public class StationController {
     @Operation(summary = "Récupérer une station par ID")
     @ApiResponse(responseCode = "200", description = "Station trouvée")
     @ApiResponse(responseCode = "404", description = "Station introuvable")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     @GetMapping("/{id}")
     public Station getStation(@PathVariable @Pattern(regexp = Station.ID_PATTERN) String id) {
         return repository.findStation(id)
@@ -57,6 +62,7 @@ public class StationController {
     @Operation(summary = "Enregistrer une station")
     @ApiResponse(responseCode = "201", description = "Station créée")
     @ApiResponse(responseCode = "409", description = "ID déjà utilisé")
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public Station createStation(@Valid @RequestBody Station station) {
@@ -71,6 +77,7 @@ public class StationController {
     @Operation(summary = "Recevoir une mesure d'une station")
     @ApiResponse(responseCode = "201", description = "Mesure enregistrée")
     @ApiResponse(responseCode = "404", description = "Station introuvable")
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping("/{id}/measurements")
     @ResponseStatus(HttpStatus.CREATED)
     public SensorMeasurement addMeasurement(
@@ -89,6 +96,7 @@ public class StationController {
     @Operation(summary = "Lire les mesures d'une station sur un intervalle (24 dernières heures par défaut)")
     @ApiResponse(responseCode = "200", description = "Mesures triées par date")
     @ApiResponse(responseCode = "404", description = "Station introuvable")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     @GetMapping("/{id}/measurements")
     public List<SensorMeasurement> getMeasurements(
             @PathVariable @Pattern(regexp = Station.ID_PATTERN) String id,

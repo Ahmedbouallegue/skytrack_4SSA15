@@ -1,0 +1,83 @@
+<st-page-header heading="Analyse météo" sub="Mesures historiques par station et par période">
+  <button class="btn btn-light" type="button" (click)="loadStations()" [disabled]="loadingStations() || busy()">
+    <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Actualiser
+  </button>
+</st-page-header>
+
+<form class="card p-3 mb-3" (ngSubmit)="refresh()">
+  <div class="row g-2 align-items-end">
+    <div class="col-12 col-lg-4">
+      <label for="analytics-station" class="form-label">Station</label>
+      <select id="analytics-station" class="form-select" name="station" [(ngModel)]="station" [disabled]="loadingStations()">
+        @for (entry of stations(); track entry.id) { <option [value]="entry.id">{{ entry.name }}</option> }
+      </select>
+    </div>
+    <div class="col-12 col-sm">
+      <label for="analytics-from" class="form-label">Début</label>
+      <input id="analytics-from" name="from" type="datetime-local" class="form-control" [(ngModel)]="from" required>
+    </div>
+    <div class="col-12 col-sm">
+      <label for="analytics-to" class="form-label">Fin</label>
+      <input id="analytics-to" name="to" type="datetime-local" class="form-control" [(ngModel)]="to" required>
+    </div>
+    <div class="col-12 col-lg-auto">
+      <button class="btn btn-primary" type="submit" [disabled]="!station || busy()">Analyser</button>
+    </div>
+  </div>
+</form>
+
+@if (stationError()) { <p class="alert alert-warning" role="alert">{{ stationError() }}</p> }
+@if (queryError()) { <p class="alert alert-warning" role="alert">{{ queryError() }}</p> }
+@if (loadingStations() || busy()) {
+  <p class="card p-4" role="status">Chargement des données…</p>
+} @else if (!stations().length && !stationError()) {
+  <p class="card p-4">Aucune station disponible.</p>
+}
+@if (summary(); as data) {
+  @let unit = data.temperatureUnit === 'FAHRENHEIT' ? '°F' : '°C';
+  <div class="row g-3 mb-3">
+    @for (metric of [
+      { name: 'Température moyenne', value: data.averageTemperature, unit: unit },
+      { name: 'Température minimale', value: data.minimumTemperature, unit: unit },
+      { name: 'Température maximale', value: data.maximumTemperature, unit: unit },
+      { name: 'Humidité moyenne', value: data.averageHumidity, unit: '%' },
+      { name: 'Total des précipitations', value: data.totalRainfall, unit: '' },
+      { name: 'Nombre de mesures', value: data.measurementCount, unit: '' }
+    ]; track metric.name) {
+      <div class="col-12 col-sm-6 col-xl-4">
+        <div class="card h-100 p-3">
+          <h2 class="h6">{{ metric.name }}</h2>
+          @if (metric.value !== null) {
+            <div class="fs-4">{{ metric.value | number:'1.0-2' }} {{ metric.unit }}</div>
+          } @else {
+            <span>{{ metric.name === 'Total des précipitations' ? 'Total indisponible' : '—' }}</span>
+          }
+        </div>
+      </div>
+    }
+  </div>
+  @if (!data.measurementCount) {
+    <p class="card p-4">Aucune mesure pour cette période.</p>
+  } @else {
+    <div class="row g-3">
+      <div class="col-12 col-xl-6"><div class="card p-3">
+        <st-chart label="Évolution de la température" [unit]="unit" [labels]="labels()" [data]="temperatures()" />
+      </div></div>
+      <div class="col-12 col-xl-6"><div class="card p-3">
+        <st-chart label="Évolution de l’humidité" unit="%" [labels]="labels()" [data]="humidities()" [slot]="2" />
+      </div></div>
+    </div>
+  }
+}
+@if (auth.isAdmin()) {
+  @if (ingestion(); as events) {
+    <section class="card p-3 mt-3">
+      <h2 class="h6">Ingestion RabbitMQ</h2>
+      <div>{{ events.processedMeasurements }} mesures distinctes reçues pour cette station.</div>
+      @if (events.latestMeasurementAt) {
+        <div>Dernière mesure reçue par date de relevé · {{ events.latestMeasurementAt | date:'short' }}</div>
+      }
+    </section>
+  }
+  @if (ingestionError()) { <p class="alert alert-warning mt-3">Suivi RabbitMQ indisponible.</p> }
+}

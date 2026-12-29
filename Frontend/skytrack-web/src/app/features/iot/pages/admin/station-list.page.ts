@@ -1,3 +1,4 @@
+import { AuthService } from '../../../../core/auth/auth.service';
 import { DatePipe, DecimalPipe, formatDate } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
@@ -14,6 +15,7 @@ import { MeasurementRequest, SensorMeasurement, Station } from '../../models/iot
   templateUrl: './station-list.page.html',
 })
 export class StationListPage {
+  protected readonly auth = inject(AuthService);
   private readonly api = inject(IotApiService);
   private readonly fb = inject(NonNullableFormBuilder);
 

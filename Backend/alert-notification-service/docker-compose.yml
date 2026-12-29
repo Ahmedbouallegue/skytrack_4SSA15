@@ -20,8 +20,6 @@ services:
     environment:
       MONGODB_URI: mongodb://alert-mongodb:27017/skytrack_alerts
       # Other services run on the host machine during development
-      LOCATION_SERVICE_URL: http://host.docker.internal:8081
-      USER_SERVICE_URL: http://host.docker.internal:8080
       REMOTE_CHECKS_ENABLED: "true"
       # Eureka server runs on the host machine
       EUREKA_URL: http://host.docker.internal:8761/eureka

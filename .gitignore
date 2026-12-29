@@ -7,6 +7,9 @@ dist/
 
 # Java build output
 target/
+bin/
+obj/
+TestResults/
 
 # IDE files
 .idea/
@@ -14,3 +17,5 @@ target/
 # Local environment files
 .env
 .env.local
+.env.keycloak.local
+__pycache__/

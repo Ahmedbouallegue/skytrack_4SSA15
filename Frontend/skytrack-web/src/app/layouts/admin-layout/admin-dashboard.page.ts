@@ -47,6 +47,7 @@ export class AdminDashboardPage {
     { id: 'iot', label: 'IoT Sensor Service', port: 8084, icon: 'bi-broadcast' },
     { id: 'analytics', label: 'Analytics & Preferences Service', port: 8085, icon: 'bi-sliders' },
     { id: 'event', label: 'Event Service', port: 8088, icon: 'bi-calendar-event' },
+    { id: 'users', label: 'User Service', port: 8080, icon: 'bi-people' },
   ];
   protected readonly health = signal<Record<string, Health | undefined>>({});
   protected readonly up = computed(() => Object.values(this.health()).filter((h) => h?.status === 'UP').length);

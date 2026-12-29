@@ -1,6 +1,8 @@
 <st-page-header heading="Stations IoT" sub="Mesures envoyées par les stations et stockées dans InfluxDB.">
   <button class="btn btn-light" type="button" (click)="load()"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Actualiser</button>
-  <button class="btn btn-primary" type="button" (click)="openStation(stationModal)"><i class="bi bi-plus-lg" aria-hidden="true"></i>Nouvelle station</button>
+  @if (auth.isAdmin()) {
+    <button class="btn btn-primary" type="button" (click)="openStation(stationModal)"><i class="bi bi-plus-lg" aria-hidden="true"></i>Nouvelle station</button>
+  }
 </st-page-header>
 
 <h2 class="visually-hidden">Stations</h2>
@@ -24,7 +26,9 @@
         <input #pf class="form-control" id="p-from" type="datetime-local" [value]="from" (change)="from = pf.value; loadPoints()">
         <label class="visually-hidden" for="p-to">Au</label>
         <input #pt class="form-control" id="p-to" type="datetime-local" [value]="to" (change)="to = pt.value; loadPoints()">
-        <button class="btn btn-sm btn-primary" type="button" (click)="openMeasure(measureModal)"><i class="bi bi-plus-lg" aria-hidden="true"></i>Nouvelle mesure</button>
+        @if (auth.isAdmin()) {
+          <button class="btn btn-sm btn-primary" type="button" (click)="openMeasure(measureModal)"><i class="bi bi-plus-lg" aria-hidden="true"></i>Nouvelle mesure</button>
+        }
       </div>
     </div>
     <div class="card-body pt-2">

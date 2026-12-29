@@ -16,19 +16,17 @@ import com.skytrack.forecast.exception.ForecastNotFoundException;
 import com.skytrack.forecast.exception.InvalidForecastException;
 import com.skytrack.forecast.repository.ForecastRepository;
 
-/**
- * Règles métier des prévisions.
- *
- * À venir (OpenFeign + Location Service) : vérifier que le cityId existe à la création
- * (404 sinon, 503 si Location est indisponible) et enrichir la lecture avec le nom de la ville.
- */
+/** R?gles m?tier des pr?visions. */
 @Service
 public class ForecastService {
 
     private final ForecastRepository repository;
 
-    public ForecastService(ForecastRepository repository) {
+    private final CityReference cities;
+
+    public ForecastService(ForecastRepository repository, CityReference cities) {
         this.repository = repository;
+        this.cities = cities;
     }
 
     /** Liste, avec filtres optionnels par ville et/ou par date. */
@@ -49,10 +47,18 @@ public class ForecastService {
         return repository.findById(id).orElseThrow(() -> new ForecastNotFoundException(id));
     }
 
+    public Details details(String id) {
+        Forecast forecast = findById(id);
+        return new Details(forecast, cities.require(forecast.getCityId()));
+    }
+
+    public record Details(Forecast forecast, com.skytrack.forecast.client.LocationClient.City city) { }
+
     public Forecast create(ForecastRequest request) {
         if (repository.existsByCityIdAndDate(request.cityId(), request.date())) {
             throw new ForecastAlreadyExistsException(request.cityId(), request.date());
         }
+        cities.require(request.cityId());
         Forecast forecast = new Forecast(request.cityId(), request.date(), request.summary(),
                 toWeatherDetail(request.weatherDetail()));
         return save(forecast);
@@ -68,6 +74,7 @@ public class ForecastService {
                 && repository.existsByCityIdAndDate(request.cityId(), request.date())) {
             throw new ForecastAlreadyExistsException(request.cityId(), request.date());
         }
+        cities.require(request.cityId());
         forecast.setDate(request.date());
         forecast.setSummary(request.summary());
         forecast.setWeatherDetail(toWeatherDetail(request.weatherDetail()));

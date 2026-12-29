@@ -1,5 +1,7 @@
 <st-page-header heading="Prévisions" sub="Bulletins météo par ville et leurs détails atmosphériques.">
-  <button class="btn btn-primary" type="button" (click)="open(formModal)"><i class="bi bi-plus-lg" aria-hidden="true"></i>Nouvelle prévision</button>
+  @if (auth.isAdmin()) {
+    <button class="btn btn-primary" type="button" (click)="open(formModal)"><i class="bi bi-plus-lg" aria-hidden="true"></i>Nouvelle prévision</button>
+  }
 </st-page-header>
 
 <section class="card table-card" aria-labelledby="list-title">
@@ -29,8 +31,12 @@
             <td class="num">{{ f.weatherDetail.windSpeed | number: '1.0-1' }} km/h</td>
             <td class="num">{{ f.weatherDetail.pressure | number: '1.0-1' }} hPa</td>
             <td class="text-end text-nowrap">
-              <button type="button" class="btn btn-sm btn-light btn-icon" aria-label="Modifier la prévision" (click)="open(formModal, f.id)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
-              <button type="button" class="btn btn-sm btn-danger-soft btn-icon" aria-label="Supprimer la prévision" (click)="askDelete(deleteModal, f.id)"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+              @if (auth.isAdmin()) {
+                <button type="button" class="btn btn-sm btn-light btn-icon" aria-label="Modifier la prévision" (click)="open(formModal, f.id)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
+              }
+              @if (auth.isAdmin()) {
+                <button type="button" class="btn btn-sm btn-danger-soft btn-icon" aria-label="Supprimer la prévision" (click)="askDelete(deleteModal, f.id)"><i class="bi bi-trash3" aria-hidden="true"></i></button>
+              }
             </td>
           </tr>
         }

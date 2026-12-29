@@ -1,5 +1,7 @@
 package com.skytrack.location.controller;
 
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.skytrack.location.dto.CityResponse;
 import com.skytrack.location.dto.RegionRequest;
 import com.skytrack.location.dto.RegionResponse;
@@ -27,6 +29,7 @@ import java.net.URI;
 import java.util.List;
 
 @RestController
+@SecurityRequirement(name = "bearerAuth")
 @RequestMapping("/api/regions")
 @Tag(name = "Regions", description = "Gestion des regions et gouvernorats")
 public class RegionController {
@@ -43,6 +46,7 @@ public class RegionController {
     @ApiResponse(responseCode = "201", description = "Region creee")
     @ApiResponse(responseCode = "400", description = "Requete invalide")
     @ApiResponse(responseCode = "409", description = "Region deja existante")
+    @PreAuthorize("hasRole('ADMIN')")
     @PostMapping
     public ResponseEntity<RegionResponse> create(@Valid @RequestBody RegionRequest request) {
         RegionResponse created = regionService.create(request);
@@ -55,6 +59,7 @@ public class RegionController {
 
     @Operation(summary = "Lister les regions (filtre optionnel par pays)")
     @ApiResponse(responseCode = "200", description = "Liste des regions")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ROLE_USER', 'LOCATION_READ')")
     @GetMapping
     public List<RegionResponse> findAll(@RequestParam(required = false) String country) {
         return regionService.findAll(country);
@@ -63,6 +68,7 @@ public class RegionController {
     @Operation(summary = "Recuperer une region par ID")
     @ApiResponse(responseCode = "200", description = "Region trouvee")
     @ApiResponse(responseCode = "404", description = "Region introuvable")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ROLE_USER', 'LOCATION_READ')")
     @GetMapping("/{id}")
     public RegionResponse findById(@PathVariable Long id) {
         return regionService.findById(id);
@@ -71,6 +77,7 @@ public class RegionController {
     @Operation(summary = "Lister les villes d'une region")
     @ApiResponse(responseCode = "200", description = "Liste des villes de la region")
     @ApiResponse(responseCode = "404", description = "Region introuvable")
+    @PreAuthorize("hasAnyAuthority('ROLE_ADMIN', 'ROLE_USER', 'LOCATION_READ')")
     @GetMapping("/{id}/cities")
     public List<CityResponse> findCitiesByRegion(@PathVariable Long id) {
         return cityService.findByRegionId(id);
@@ -81,6 +88,7 @@ public class RegionController {
     @ApiResponse(responseCode = "400", description = "Requete invalide")
     @ApiResponse(responseCode = "404", description = "Region introuvable")
     @ApiResponse(responseCode = "409", description = "Region deja existante")
+    @PreAuthorize("hasRole('ADMIN')")
     @PutMapping("/{id}")
     public RegionResponse update(@PathVariable Long id, @Valid @RequestBody RegionRequest request) {
         return regionService.update(id, request);
@@ -90,6 +98,7 @@ public class RegionController {
     @ApiResponse(responseCode = "204", description = "Region supprimee")
     @ApiResponse(responseCode = "404", description = "Region introuvable")
     @ApiResponse(responseCode = "409", description = "Region encore associee a des villes")
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable Long id) {

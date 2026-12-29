@@ -1,3 +1,4 @@
+import { AuthService } from '../../../../core/auth/auth.service';
 import { DecimalPipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
@@ -14,6 +15,7 @@ import { City, CityRequest, Region } from '../../models/location.model';
   templateUrl: './city-list.page.html',
 })
 export class CityListPage {
+  protected readonly auth = inject(AuthService);
   private readonly api = inject(LocationApiService);
   private readonly fb = inject(NonNullableFormBuilder);
 

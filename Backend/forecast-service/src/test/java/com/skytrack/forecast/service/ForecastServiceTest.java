@@ -13,6 +13,8 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.skytrack.forecast.dto.ForecastRequest;
 import com.skytrack.forecast.dto.WeatherDetailRequest;
@@ -28,12 +30,14 @@ class ForecastServiceTest {
     private static final LocalDate DAY = LocalDate.of(2026, 11, 27);
 
     private ForecastRepository repository;
+    private CityReference cities;
     private ForecastService service;
 
     @BeforeEach
     void setUp() {
         repository = mock(ForecastRepository.class);
-        service = new ForecastService(repository);
+        cities = mock(CityReference.class);
+        service = new ForecastService(repository, cities);
         when(repository.save(any(Forecast.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
@@ -49,6 +53,7 @@ class ForecastServiceTest {
 
         assertThat(created.getCityId()).isEqualTo(1L);
         assertThat(created.getWeatherDetail().getHumidity()).isEqualTo(58.0);
+        verify(cities).require(1L);
     }
 
     @Test
@@ -85,6 +90,24 @@ class ForecastServiceTest {
 
         assertThat(updated.getSummary()).isEqualTo("Ensoleillé");
         assertThat(updated.getWeatherDetail().getTemperature()).isEqualTo(22.4);
+        verify(cities).require(1L);
+    }
+
+    @Test
+    void missingCityOrUnavailableLocationCannotPersistAChange() {
+        Forecast existing = new Forecast(1L, DAY, "Nuageux", new WeatherDetail(18.0, 70.0, 10.0, 1010.0));
+        when(repository.findById("f1")).thenReturn(Optional.of(existing));
+        when(cities.require(1L)).thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND))
+                .thenThrow(new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE));
+
+        assertThatThrownBy(() -> service.create(request(1, DAY)))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND));
+        assertThatThrownBy(() -> service.update("f1", request(1, DAY)))
+                .isInstanceOfSatisfying(ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+        verify(repository, never()).save(any());
+        assertThat(existing.getSummary()).isEqualTo("Nuageux");
     }
 
     @Test

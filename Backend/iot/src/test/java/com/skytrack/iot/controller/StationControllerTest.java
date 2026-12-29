@@ -1,5 +1,9 @@
 package com.skytrack.iot.controller;
 
+import org.springframework.amqp.core.MessagePostProcessor;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
+import com.skytrack.iot.security.SecurityConfig;
+import org.springframework.security.test.context.support.WithMockUser;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -33,7 +37,8 @@ import com.skytrack.iot.producer.SensorProducer;
 import com.skytrack.iot.repository.SensorRepository;
 
 @WebMvcTest(StationController.class)
-@Import(SensorProducer.class)
+@Import({SecurityConfig.class, SensorProducer.class})
+@WithMockUser(roles = "ADMIN")
 class StationControllerTest {
 
     private static final String VALID = "{\"temperature\":21.5,\"humidity\":60,\"rainfall\":0}";
@@ -80,13 +85,13 @@ class StationControllerTest {
     @Test
     void publishesMeasurement() throws Exception {
         expect(201, postJson("/api/stations/1/measurements", VALID));
-        verify(rabbitTemplate).convertAndSend(eq("sensorQueue"), (Object) argThat(m -> m.toString().contains("\"stationId\":\"1\"") && m.toString().contains("\"temperature\":21.5")));
+        verify(rabbitTemplate).convertAndSend(eq("sensorQueue"), (Object) argThat(m -> m.toString().contains("\"stationId\":\"1\"") && m.toString().contains("\"temperature\":21.5")), any(MessagePostProcessor.class), any(CorrelationData.class));
     }
 
     @Test
     void keepsMeasurementWhenRabbitIsDown() throws Exception {
         doThrow(new AmqpConnectException(new java.net.ConnectException()))
-                .when(rabbitTemplate).convertAndSend(any(String.class), any(Object.class));
+                .when(rabbitTemplate).convertAndSend(any(String.class), any(Object.class), any(MessagePostProcessor.class), any(CorrelationData.class));
         expect(201, postJson("/api/stations/1/measurements", VALID));
         verify(repository).saveMeasurement(any());
     }

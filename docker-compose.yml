@@ -10,6 +10,10 @@ x-rabbitmq-client: &rabbitmq-client
   RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-guest}
   RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-guest}
 
+x-keycloak-jwt: &keycloak-jwt
+  SKYTRACK_ISSUER_URI: http://localhost:8089/realms/skytrack
+  SKYTRACK_JWK_SET_URI: http://keycloak:8080/realms/skytrack/protocol/openid-connect/certs
+
 services:
 
   # =========================
@@ -112,16 +116,16 @@ services:
 
   analytics-preferences-service:
     build: ./Backend/analytics-preferences-service
-    ports:
-      - "8085:8085"
     environment:
-      <<: *rabbitmq-client
+      <<: [*rabbitmq-client, *keycloak-jwt]
       SPRING_MONGODB_URI: mongodb://mongodb:27017/skytrack_preferences
       SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka:8761/eureka/"}}}}'
     healthcheck:
       <<: *spring-healthcheck
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8085/actuator/health"]
     depends_on:
+      keycloak:
+        condition: service_healthy
       mongodb:
         condition: service_healthy
       eureka:
@@ -135,9 +139,8 @@ services:
 
   event-service:
     build: ./Backend/event-service
-    ports:
-      - "8088:8088"
     environment:
+      <<: *keycloak-jwt
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/event_db
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: postgres
@@ -146,6 +149,8 @@ services:
       <<: *spring-healthcheck
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8088/actuator/health"]
     depends_on:
+      keycloak:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       eureka:
@@ -157,10 +162,8 @@ services:
 
   iot-sensor-service:
     build: ./Backend/iot
-    ports:
-      - "8084:8084"
     environment:
-      <<: *rabbitmq-client
+      <<: [*rabbitmq-client, *keycloak-jwt]
       INFLUX_URL: http://influxdb:8086
       INFLUX_TOKEN: skytrack-dev-token
       INFLUX_ORG: skytrack
@@ -171,6 +174,8 @@ services:
       <<: *spring-healthcheck
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8084/actuator/health"]
     depends_on:
+      keycloak:
+        condition: service_healthy
       influxdb:
         condition: service_healthy
       rabbitmq:
@@ -184,15 +189,16 @@ services:
 
   forecast-service:
     build: ./Backend/forecast-service
-    ports:
-      - "8082:8082"
     environment:
+      <<: *keycloak-jwt
       SPRING_DATA_MONGODB_URI: mongodb://mongodb:27017/forecast_db?serverSelectionTimeoutMS=2000
       SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka:8761/eureka/"}}}}'
     healthcheck:
       <<: *spring-healthcheck
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8082/actuator/health"]
     depends_on:
+      keycloak:
+        condition: service_healthy
       mongodb:
         condition: service_healthy
       eureka:
@@ -204,9 +210,8 @@ services:
 
   location-service:
     build: ./Backend/location-service
-    ports:
-      - "8081:8081"
     environment:
+      <<: *keycloak-jwt
       DB_URL: jdbc:postgresql://postgres-location:5432/location_db
       DB_USERNAME: postgres
       DB_PASSWORD: postgres
@@ -215,6 +220,8 @@ services:
       <<: *spring-healthcheck
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8081/actuator/health"]
     depends_on:
+      keycloak:
+        condition: service_healthy
       postgres-location:
         condition: service_healthy
       eureka:
@@ -226,25 +233,69 @@ services:
 
   alert-notification-service:
     build: ./Backend/alert-notification-service
-    ports:
-      - "8083:8083"
     environment:
+      <<: *keycloak-jwt
       MONGODB_URI: mongodb://mongodb:27017/skytrack_alerts
       EUREKA_URL: http://eureka:8761/eureka/
-      LOCATION_SERVICE_URL: http://location-service:8081
-      USER_SERVICE_URL: http://api-gateway:8080
-      REMOTE_CHECKS_ENABLED: "true"
       CORS_ALLOWED_ORIGINS: http://localhost:4200
     healthcheck:
       <<: *spring-healthcheck
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8083/actuator/health"]
     depends_on:
+      keycloak:
+        condition: service_healthy
       mongodb:
         condition: service_healthy
       eureka:
         condition: service_healthy
       location-service:
         condition: service_healthy
+      user-service:
+        condition: service_healthy
+
+  user-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: skytrack_users
+      POSTGRES_USER: skytrack_users
+      POSTGRES_PASSWORD: ${USER_DB_PASSWORD:-}
+    volumes:
+      - user-db-data:/var/lib/postgresql/data
+    networks:
+      - user-db-network
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "skytrack_users", "-d", "skytrack_users"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  user-service:
+    build: ./Backend/user-service
+    environment:
+      ASPNETCORE_HTTP_PORTS: "8080"
+      UserDatabase__Password: ${USER_DB_PASSWORD:-}
+      UserDatabase__Host: user-db
+      Keycloak__Issuer: http://localhost:8089/realms/skytrack
+      Keycloak__JwksUri: http://keycloak:8080/realms/skytrack/protocol/openid-connect/certs
+      Eureka__Url: http://eureka:8761/eureka/
+      Eureka__AdvertiseHost: user-service
+    networks:
+      - default
+      - user-db-network
+    depends_on:
+      keycloak:
+        condition: service_healthy
+      eureka:
+        condition: service_healthy
+      user-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
 
   # =========================
   # API GATEWAY
@@ -253,14 +304,17 @@ services:
   api-gateway:
     build: ./Backend/api-gateway
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     environment:
+      <<: *keycloak-jwt
       SPRING_APPLICATION_JSON: '{"eureka":{"client":{"service-url":{"defaultZone":"http://eureka:8761/eureka/"}}}}'
       EUREKA_HEALTH_URL: http://eureka:8761
     healthcheck:
       <<: *spring-healthcheck
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/actuator/health"]
     depends_on:
+      keycloak:
+        condition: service_healthy
       eureka:
         condition: service_healthy
       analytics-preferences-service:
@@ -275,11 +329,13 @@ services:
         condition: service_started
       alert-notification-service:
         condition: service_started
+      user-service:
+        condition: service_healthy
 
   frontend:
     build: ./Frontend/skytrack-web
     ports:
-      - "4200:80"
+      - "127.0.0.1:4200:80"
     depends_on:
       api-gateway:
         condition: service_healthy
@@ -289,6 +345,80 @@ services:
       timeout: 5s
       retries: 6
       start_period: 5s
+
+  keycloak-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: keycloak
+      POSTGRES_USER: keycloak
+      POSTGRES_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-}
+    volumes:
+      - keycloak-db-data:/var/lib/postgresql/data
+    networks:
+      - keycloak-db-network
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "keycloak", "-d", "keycloak"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.4
+    ports:
+      - "127.0.0.1:8089:8080"
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
+      KC_DB_USERNAME: keycloak
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:-}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN_USERNAME:-skytrack-local-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-}
+      KC_HOSTNAME: http://localhost:8089
+      KC_HOSTNAME_STRICT: "true"
+      KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_METRICS_ENABLED: "true"
+      SKYTRACK_GATEWAY_CLIENT_SECRET: ${SKYTRACK_GATEWAY_CLIENT_SECRET:-}
+      SKYTRACK_ANALYTICS_CLIENT_SECRET: ${SKYTRACK_ANALYTICS_CLIENT_SECRET:-}
+      SKYTRACK_DEMO_ADMIN_PASSWORD: ${SKYTRACK_DEMO_ADMIN_PASSWORD:-}
+      SKYTRACK_DEMO_USER_PASSWORD: ${SKYTRACK_DEMO_USER_PASSWORD:-}
+    # Fail before import if the local credentials needed to seed the realm are absent.
+    entrypoint: ["/bin/bash", "-ec"]
+    command:
+      - |
+        : "$${KC_DB_PASSWORD:?Set KEYCLOAK_DB_PASSWORD in the local env file}"
+        : "$${KC_BOOTSTRAP_ADMIN_PASSWORD:?Set KEYCLOAK_ADMIN_PASSWORD in the local env file}"
+        : "$${SKYTRACK_GATEWAY_CLIENT_SECRET:?Set SKYTRACK_GATEWAY_CLIENT_SECRET in the local env file}"
+        : "$${SKYTRACK_ANALYTICS_CLIENT_SECRET:?Set SKYTRACK_ANALYTICS_CLIENT_SECRET in the local env file}"
+        : "$${SKYTRACK_DEMO_ADMIN_PASSWORD:?Set SKYTRACK_DEMO_ADMIN_PASSWORD in the local env file}"
+        : "$${SKYTRACK_DEMO_USER_PASSWORD:?Set SKYTRACK_DEMO_USER_PASSWORD in the local env file}"
+        exec /opt/keycloak/bin/kc.sh start-dev --import-realm
+    volumes:
+      - ./docker/keycloak/skytrack-realm.json:/opt/keycloak/data/import/skytrack-realm.json:ro
+    networks:
+      - default
+      - keycloak-db-network
+    depends_on:
+      keycloak-db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - /bin/bash
+        - -ec
+        - |
+          { printf 'HEAD /health/ready HTTP/1.0\r\n\r\n' >&0; grep -q '^HTTP/1\.[01] 200 '; } 0<>/dev/tcp/127.0.0.1/9000
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 60s
+
+networks:
+  keycloak-db-network:
+    internal: true
+  user-db-network:
+    internal: true
 
 # =========================
 # PERSISTENT DATABASE VOLUMES
@@ -301,3 +431,5 @@ volumes:
   influxdb-data:
   influxdb-config:
   rabbitmq-data:
+  keycloak-db-data:
+  user-db-data:

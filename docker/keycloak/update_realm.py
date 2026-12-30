@@ -188,6 +188,50 @@ def registration_group(token, realm, analytics_id, apply):
         send(f'{ADMIN_REALM}/default-groups/{group_id}', token=token, method='PUT')
 
 
+def user_service_client(token, secret, apply):
+    """User Service deletes accounts with its own client, limited to the manage-users role."""
+    if not secret:
+        print('user-service: skipped, SKYTRACK_USER_SERVICE_CLIENT_SECRET is not set')
+        return
+    clients_path = ADMIN_REALM + '/clients'
+
+    def find_client(client_id):
+        return next((client for client in send(f'{clients_path}?{urlencode({"clientId": client_id})}', token=token)
+                     if client['clientId'] == client_id), None)
+
+    desired = {
+        'clientId': 'user-service', 'enabled': True, 'protocol': 'openid-connect', 'publicClient': False,
+        'clientAuthenticatorType': 'client-secret', 'secret': secret, 'standardFlowEnabled': False,
+        'implicitFlowEnabled': False, 'directAccessGrantsEnabled': False, 'serviceAccountsEnabled': True,
+    }
+    client = find_client('user-service')
+    if client is None:
+        print('user-service: create client with the manage-users role')
+        if not apply:
+            return
+        send(clients_path, token=token, method='POST', payload=desired)
+        client = find_client('user-service')
+    elif any(client.get(key) != value for key, value in desired.items()):
+        print('user-service: update client')
+        if apply:
+            send(f'{clients_path}/{client["id"]}', token=token, method='PUT', payload={**client, **desired})
+        elif not client.get('serviceAccountsEnabled'):
+            return
+    else:
+        print('user-service: client unchanged')
+
+    account = send(f'{clients_path}/{client["id"]}/service-account-user', token=token)
+    management_id = find_client('realm-management')['id']
+    mapping = f'{ADMIN_REALM}/users/{account["id"]}/role-mappings/clients/{management_id}'
+    if any(role['name'] == 'manage-users' for role in send(mapping, token=token)):
+        print('user-service: role unchanged')
+        return
+    print('user-service: grant manage-users')
+    if apply:
+        role = send(f'{clients_path}/{management_id}/roles/manage-users', token=token)
+        send(mapping, token=token, method='POST', payload=[role])
+
+
 def update(env_file, apply, rotate_smtp_password=False):
     values = read_env(env_file)
     username = values['KEYCLOAK_ADMIN_USERNAME']
@@ -246,6 +290,7 @@ def update(env_file, apply, rotate_smtp_password=False):
     print('SMTP delivery: ' + ('update' if smtp is not None else 'unchanged'))
 
     registration_group(token, realm, client_ids['analytics-preferences-service'], apply)
+    user_service_client(token, values.get('SKYTRACK_USER_SERVICE_CLIENT_SECRET'), apply)
     if apply:
         for method, path, payload in changes:
             send(path, token=token, method=method, payload=payload)

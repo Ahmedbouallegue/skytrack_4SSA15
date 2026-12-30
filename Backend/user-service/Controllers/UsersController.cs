@@ -35,6 +35,14 @@ public sealed class UsersController(ProfileService profiles) : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Permanently deletes the profile and its Keycloak account.</summary>
+    [HttpDelete("{id:long}/permanent"), Authorize(Policy = "Admin")]
+    public async Task<IActionResult> Delete(long id, CancellationToken cancellationToken)
+    {
+        await profiles.DeleteAsync(User, id, cancellationToken);
+        return NoContent();
+    }
+
     [HttpGet("me"), Authorize(Policy = "Human")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public Task<UserResponse> GetOwn(CancellationToken cancellationToken) =>

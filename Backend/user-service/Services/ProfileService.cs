@@ -9,7 +9,8 @@ using SkyTrack.Users.Errors;
 
 namespace SkyTrack.Users.Services;
 
-public sealed class ProfileService(UsersDbContext db, TimeProvider clock)
+public sealed class ProfileService(UsersDbContext db, TimeProvider clock,
+    KeycloakAccounts accounts, DeletedSubjects deletedSubjects)
 {
     public async Task<IReadOnlyList<UserResponse>> ListAsync(CancellationToken cancellationToken) =>
         (await db.Users.AsNoTracking().OrderBy(user => user.Id).ToListAsync(cancellationToken))
@@ -56,6 +57,22 @@ public sealed class ProfileService(UsersDbContext db, TimeProvider clock)
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    /// <summary>Permanently deletes the Keycloak account, then the profile. Safe to retry after a failure.</summary>
+    public async Task DeleteAsync(ClaimsPrincipal administrator, long id, CancellationToken cancellationToken)
+    {
+        var user = await FindAsync(id, cancellationToken);
+        if (user.KeycloakSubject is { } subject)
+        {
+            if (subject == Subject(administrator))
+                throw new ProfileException(409, "Vous ne pouvez pas supprimer votre propre compte.");
+            await accounts.DeleteAsync(subject, cancellationToken);
+            deletedSubjects.Add(subject);
+        }
+
+        db.Users.Remove(user);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public Task<UserResponse> GetOwnAsync(ClaimsPrincipal principal, CancellationToken cancellationToken) =>
         EnsureOwnAsync(principal, null, cancellationToken);
 
@@ -66,6 +83,8 @@ public sealed class ProfileService(UsersDbContext db, TimeProvider clock)
         CancellationToken cancellationToken)
     {
         var subject = Subject(principal);
+        if (deletedSubjects.Contains(subject))
+            throw new ProfileException(403, "This account has been deleted.");
         var user = await FindBySubjectAsync(subject, cancellationToken);
         var associating = user is null;
         if (user is null)

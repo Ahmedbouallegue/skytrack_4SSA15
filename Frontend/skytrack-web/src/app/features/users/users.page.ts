@@ -3,13 +3,15 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { finalize } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
+import { ModalComponent } from '../../shared/components/modal';
 import { PageHeaderComponent } from '../../shared/components/page-header';
 import { SaveUser, UserApiService, UserProfile, profileError } from './user-api.service';
 
 const defaults: SaveUser = { username: '', email: '', firstName: '', lastName: '', active: true };
 
 @Component({
-  imports: [DatePipe, ReactiveFormsModule, PageHeaderComponent],
+  imports: [DatePipe, ReactiveFormsModule, ModalComponent, PageHeaderComponent],
   template: `
     <st-page-header heading="Utilisateurs" sub="Gestion des profils SkyTrack" />
     @if (error()) { <p class="alert alert-danger" role="alert">{{ error() }}</p> }
@@ -40,7 +42,11 @@ const defaults: SaveUser = { username: '', email: '', firstName: '', lastName: '
               <tr><td>{{ user.id }}</td><td>{{ user.username }}</td><td>{{ user.email }}</td>
                 <td>{{ user.active ? 'Actif' : 'Désactivé' }}</td>
                 <td><button type="button" class="btn btn-outline-primary btn-sm"
-                    [disabled]="busy()" (click)="show(user.id)" [attr.aria-label]="'Détails de ' + user.username">Détails</button></td></tr>
+                    [disabled]="busy()" (click)="show(user.id)" [attr.aria-label]="'Détails de ' + user.username">Détails</button>
+                  @if (!isMe(user)) {
+                    <button type="button" class="btn btn-danger-soft btn-sm ms-2" [disabled]="busy()"
+                      (click)="askDelete(deleteModal, user)" [attr.aria-label]="'Supprimer ' + user.username">Supprimer</button>
+                  }</td></tr>
             } @empty {
               @if (!busy()) { <tr><td colspan="5">Aucun profil trouvé.</td></tr> }
             }
@@ -78,10 +84,15 @@ const defaults: SaveUser = { username: '', email: '', firstName: '', lastName: '
         </div>
       </form>
     }
+    <st-modal #deleteModal heading="Supprimer définitivement ?" submitLabel="Supprimer" [danger]="true" [action]="confirmDelete" (done)="deleted()">
+      <p><strong>{{ toDelete()?.username }}</strong> ({{ toDelete()?.email }}) perdra son profil et ne pourra plus se connecter.</p>
+      <p class="mb-0">Cette action est irréversible et réservée aux utilisateurs normaux : un administrateur ne peut pas être supprimé. Pour un blocage temporaire, utilisez « Désactiver » dans les détails.</p>
+    </st-modal>
   `,
 })
 export class UsersPage {
   private readonly api = inject(UserApiService);
+  private readonly auth = inject(AuthService);
   private readonly users = signal<UserProfile[]>([]);
   protected readonly query = signal('');
   protected readonly filter = signal('all');
@@ -90,6 +101,7 @@ export class UsersPage {
   protected readonly notice = signal('');
   protected readonly editing = signal(false);
   protected readonly selected = signal<UserProfile | null>(null);
+  protected readonly toDelete = signal<UserProfile | null>(null);
   protected readonly form = inject(NonNullableFormBuilder).group({
     username: ['', [Validators.required, Validators.maxLength(100)]],
     email: ['', [Validators.required, Validators.email, Validators.maxLength(254)]],
@@ -156,6 +168,25 @@ export class UsersPage {
       },
       error: this.handleError,
     });
+  }
+
+  /** Le serveur refuse aussi la suppression de son propre compte. */
+  protected isMe(user: UserProfile): boolean {
+    return user.username.toLowerCase() === this.auth.username()?.toLowerCase();
+  }
+
+  protected askDelete(modal: ModalComponent, user: UserProfile): void {
+    this.toDelete.set(user);
+    this.error.set('');
+    this.notice.set('');
+    modal.open();
+  }
+  protected readonly confirmDelete = () => this.api.delete(this.toDelete()!.id);
+  protected deleted(): void {
+    const user = this.toDelete()!;
+    this.users.update(users => users.filter(existing => existing.id !== user.id));
+    if (this.selected()?.id === user.id) this.editing.set(false);
+    this.notice.set(`${user.username} a été supprimé.`);
   }
 
   private begin(): void {

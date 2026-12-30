@@ -1,5 +1,6 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
+import { EXPECTED_NOT_FOUND } from '../../core/http-error.interceptor';
 
 export interface ProfileNames {
   firstName: string;
@@ -29,7 +30,11 @@ export class UserApiService {
   create(profile: SaveUser) { return this.http.post<UserProfile>(this.url, profile); }
   update(id: number, profile: SaveUser) { return this.http.put<UserProfile>(`${this.url}/${id}`, profile); }
   deactivate(id: number) { return this.http.delete<void>(`${this.url}/${id}`); }
-  getMine() { return this.http.get<UserProfile>(`${this.url}/me`); }
+  getMine() {
+    return this.http.get<UserProfile>(`${this.url}/me`, {
+      context: new HttpContext().set(EXPECTED_NOT_FOUND, true),
+    });
+  }
   saveMine(names: ProfileNames) { return this.http.put<UserProfile>(`${this.url}/me`, names); }
 }
 

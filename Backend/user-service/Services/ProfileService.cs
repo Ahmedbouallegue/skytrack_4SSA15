@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 using SkyTrack.Users.Data;
 using SkyTrack.Users.Dtos;
 using SkyTrack.Users.Entities;
@@ -55,50 +56,82 @@ public sealed class ProfileService(UsersDbContext db, TimeProvider clock)
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task<UserResponse> GetOwnAsync(ClaimsPrincipal principal, CancellationToken cancellationToken)
-    {
-        var user = await FindBySubjectAsync(Subject(principal), cancellationToken)
-            ?? throw new ProfileException(404, "This account does not have a profile yet.");
-        RequireActive(user);
-        return UserResponse.From(user);
-    }
+    public Task<UserResponse> GetOwnAsync(ClaimsPrincipal principal, CancellationToken cancellationToken) =>
+        EnsureOwnAsync(principal, null, cancellationToken);
 
-    public async Task<UserResponse> SaveOwnAsync(ClaimsPrincipal principal, SaveProfileRequest request,
+    public Task<UserResponse> SaveOwnAsync(ClaimsPrincipal principal, SaveProfileRequest request,
+        CancellationToken cancellationToken) => EnsureOwnAsync(principal, request, cancellationToken);
+
+    private async Task<UserResponse> EnsureOwnAsync(ClaimsPrincipal principal, SaveProfileRequest? request,
         CancellationToken cancellationToken)
     {
         var subject = Subject(principal);
         var user = await FindBySubjectAsync(subject, cancellationToken);
+        var associating = user is null;
         if (user is null)
         {
             var username = principal.FindFirstValue("preferred_username")?.Trim();
             var email = principal.FindFirstValue("email")?.Trim();
             var verified = bool.TryParse(principal.FindFirstValue("email_verified"), out var value) && value;
-            if (!verified || username is null or { Length: 0 or > 100 } ||
+            if (username is null or { Length: 0 or > 100 } ||
                 email is null or { Length: 0 or > 254 } || !new EmailAddressAttribute().IsValid(email))
-                throw new ProfileException(403, "A verified email and a valid Keycloak username are required to link a profile.");
+                throw new ProfileException(403, "A valid Keycloak username and email are required to initialize a profile.");
 
             var normalizedUsername = Normalize(username);
             var normalizedEmail = Normalize(email);
             var matches = await db.Users.Where(candidate => candidate.NormalizedUsername == normalizedUsername ||
                 candidate.NormalizedEmail == normalizedEmail).ToListAsync(cancellationToken);
-            if (matches.Count > 0)
+            if (matches.Count != 0)
             {
-                user = matches.SingleOrDefault(candidate => candidate.NormalizedUsername == normalizedUsername &&
-                    candidate.NormalizedEmail == normalizedEmail && candidate.KeycloakSubject is null)
-                    ?? throw new ProfileException(409, "An existing profile could not be associated with this account.");
+                // Another request may have linked this subject since the initial lookup.
+                user = matches.SingleOrDefault(candidate => candidate.KeycloakSubject == subject)
+                    ?? (verified && matches.Count == 1 && matches[0].KeycloakSubject is null &&
+                        matches[0].NormalizedUsername == normalizedUsername &&
+                        matches[0].NormalizedEmail == normalizedEmail ? matches[0] : throw IdentityConflict());
             }
             else
             {
-                user = NewProfile(username, email, request.FirstName, request.LastName, true);
+                var firstName = principal.FindFirstValue("given_name")?.Trim();
+                var lastName = principal.FindFirstValue("family_name")?.Trim();
+                if (firstName is null or { Length: 0 or > 100 } || lastName is null or { Length: 0 or > 100 })
+                {
+                    if (!verified)
+                        throw new ProfileException(403, "Valid Keycloak first and last names are required to initialize a profile.");
+                    if (request is null)
+                        throw new ProfileException(404, "Supply your first and last names to initialize your profile.");
+                    firstName = request.FirstName;
+                    lastName = request.LastName;
+                }
+                user = NewProfile(username, email, firstName, lastName, true);
                 db.Users.Add(user);
             }
             RequireActive(user);
-            user.KeycloakSubject = subject;
+            associating = user.KeycloakSubject is null;
+            if (associating)
+                user.KeycloakSubject = subject;
         }
 
         RequireActive(user);
-        UpdateNames(user, request.FirstName, request.LastName);
-        await db.SaveChangesAsync(cancellationToken);
+        if (request is not null)
+            UpdateNames(user, request.FirstName, request.LastName);
+        else if (associating)
+            user.UpdatedAt = DatabaseTime();
+
+        if (associating || request is not null)
+        {
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException error) when (associating && request is null &&
+                (error is DbUpdateConcurrencyException ||
+                 error.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }))
+            {
+                db.Entry(user).State = EntityState.Detached;
+                user = await FindBySubjectAsync(subject, cancellationToken) ?? throw IdentityConflict();
+                RequireActive(user);
+            }
+        }
         return UserResponse.From(user);
     }
 
@@ -144,6 +177,9 @@ public sealed class ProfileService(UsersDbContext db, TimeProvider clock)
         if (!user.Active)
             throw new ProfileException(403, "This profile has been deactivated.");
     }
+
+    private static ProfileException IdentityConflict() =>
+        new(409, "The Keycloak identity conflicts with an existing profile. Contact a SkyTrack administrator.");
 
     private static string Normalize(string value) => value.ToUpperInvariant();
 }

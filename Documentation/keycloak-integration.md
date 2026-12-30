@@ -4,17 +4,17 @@ The Angular browser client uses Keycloak Authorization Code with PKCE S256. It s
 
 ## Start the secured stack
 
-Generate and retain `.env.keycloak.local` with the [Phase 2.1 credential steps](keycloak-phase-2.1.md#start-and-check-readiness). If the SkyTrack realm already exists, start Keycloak first if necessary and apply the audience update before starting the secured apps. Startup import skips existing realms, so updating the JSON alone will not add the audience to an existing realm.
+Generate and retain `.env.keycloak.local` using the [Phase 2.1 credential steps](keycloak-phase-2.1.md#start-and-check-readiness). Startup import applies the account and audience settings when the realm is absent. For an existing realm, start Mailpit and Keycloak and apply the realm update. See the [account management guide](authentication-account-management.md).
 
 ```powershell
-docker compose --env-file .env.keycloak.local up -d --wait keycloak
+docker compose --env-file .env.keycloak.local up -d --wait mailpit keycloak
 python docker/keycloak/update_realm.py
 python docker/keycloak/update_realm.py --apply
 docker compose --env-file .env.keycloak.local config --quiet
 docker compose --env-file .env.keycloak.local up -d --build --wait
 ```
 
-The last line is the standard full launch command. On a new database, the startup import already contains the mappers and the update is unnecessary. The script only reads the three existing clients, then creates or updates their named audience mappers. It preserves user records, role assignments, credentials, sessions, and other mappers. Keep the current credential file when reusing the existing PostgreSQL volume. If a full build is unnecessary, target the seven Java application services and `frontend` with `--no-deps` to leave the running infrastructure in place.
+The last line launches the full stack. On an existing database, the script updates the named audience mappers, account settings, SMTP, profile validation and the default registration group. Keep the current credential file when reusing the existing PostgreSQL volume. The account management guide includes a targeted rebuild for `api-gateway`, `user-service` and `frontend`.
 
 Open Angular at `http://localhost:4200`, the Gateway and its Swagger UI at `http://localhost:8080`, and the Keycloak Admin Console at `http://localhost:8089/admin/`. Sign in to the latter with the local bootstrap administrator credentials and select the `skytrack` realm. The six business service ports are Docker-only in the standard stack. The gateway and frontend host bindings are loopback-only. Keycloak management port `9000` is container-only.
 
@@ -27,6 +27,7 @@ Open Angular at `http://localhost:4200`, the Gateway and its Swagger UI at `http
 | Docker JWKS | `http://keycloak:8080/realms/skytrack/protocol/openid-connect/certs` |
 | Required access-token audience | `skytrack-api` |
 | Human role claim | `resource_access.analytics-preferences-service.roles` |
+| Human token requirement | `email_verified: true` |
 
 The resource servers validate the signature, issuer, time constraints and audience using Spring Security. Use `SKYTRACK_ISSUER_URI` and `SKYTRACK_JWK_SET_URI` only to adapt a deployment's endpoints. They must describe the same trusted issuer. Missing or invalid credentials return `401`. A valid identity outside the permitted role or scope receives `403`. No security bypass is configured when Keycloak is unavailable. Previously cached public keys can still validate unexpired tokens with known signing keys while Keycloak is unreachable.
 
@@ -38,7 +39,7 @@ The `api-gateway` client retains Client Credentials and has only the Location re
 
 | Endpoint | Anonymous | User | Admin | Gateway machine |
 | --- | --- | --- | --- | --- |
-| Gateway's eight `/health/*` routes, service `/actuator/health` | Read status | Read status | Read with details where configured | Read status |
+| Gateway's nine `/health/*` routes, service `/actuator/health` | Read status | Read status | Read with details where configured | Read status |
 | Swagger portal and configured OpenAPI schemas | Read | Read | Read | Read |
 | Other exposed Actuator endpoints | Denied | Denied | Allowed where exposed, Gateway route inspection is read-only | Denied |
 | `GET /api/cities/**`, `/api/regions/**` | Denied | Allowed | Allowed | Allowed |
@@ -46,6 +47,8 @@ The `api-gateway` client retains Client Credentials and has only the Location re
 | `GET /api/alerts` and `GET /api/alerts/{id}` | Denied | Allowed | Allowed | Denied |
 | Alert details, alert recipient operations, `/api/notifications/**` | Denied | Denied | Allowed | Denied |
 | `GET`, `POST`, `PUT`, `DELETE /api/preferences/me` | Denied | JWT subject only | JWT subject only | Denied |
+| `GET`, `PUT /api/users/me` | Denied | JWT subject only | JWT subject only | Denied |
+| Administrative `/api/users` and `/api/users/{id}` | Denied | Denied | Allowed where implemented | Denied |
 | Administrative `/api/preferences` and `/api/preferences/{userId}` | Denied | Denied | Allowed | Denied |
 | Other business writes | Denied | Denied | Allowed where implemented | Denied |
 
@@ -53,7 +56,7 @@ Existing preference records remain unchanged. Records already keyed by the Keycl
 
 The existing service relies on the MongoDB unique index for concurrent user-ID creation. Verify and, after resolving historical duplicates, provision that index on long-lived installations as part of a data migration.
 
-Alert's Location Feign client propagates the validated caller bearer token. No token is delegated to Alert's unimplemented User Service dependency. Alert CRUD without recipients remains available. Recipient validation and dispatch still require that User Service and are intentionally unavailable; Event still exposes only its implemented hello endpoint. RabbitMQ continues using its broker identity, with no JWT on AMQP messages.
+Alert propagates the validated caller bearer token to its Location and User Service Feign clients. User Service validates recipient profiles for Alert. RabbitMQ continues using its broker identity for AMQP messages. [User Service integration](user-service-integration.md)
 
 ## Academic demonstration
 
@@ -68,5 +71,5 @@ The workshop uses example names and servlet security for one service. SkyTrack u
 
 - `401` with a token issued before the audience update requires a fresh token. Check the exact issuer, audience, token expiry and the internal `/certs` endpoint. Avoid publishing bearer values or full rendered Compose output.
 - `403` means the caller lacks the required role or machine scope. For Angular, use the realm's **Client roles** assignment on `analytics-preferences-service` and sign in again. Check the callback origin includes the explicit trailing slash for the redirect URI.
-- `503` from a Gateway route can indicate no healthy instance has registered in Eureka. Wait for registration, check `/health/eureka` and service health, then retry. Alert recipient operations can also return an unavailable dependency response because User Service is absent.
+- `503` from a Gateway route can indicate no healthy instance has registered in Eureka. Wait for registration, check `/health/eureka` and service health, then retry. Check `/health/users` if Alert reports that recipient validation is unavailable.
 - Keycloak's local HTTP mode and Analytics password grant are for the academic environment. A shared deployment needs HTTPS, a deployment-specific issuer and browser origins, secret management, and removal of the workshop grant.

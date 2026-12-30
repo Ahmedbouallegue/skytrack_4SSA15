@@ -363,6 +363,19 @@ services:
       retries: 12
       start_period: 15s
 
+  mailpit:
+    image: ghcr.io/axllent/mailpit:v1.33.1
+    ports:
+      - "127.0.0.1:8025:8025"
+    networks:
+      - keycloak-mail-network
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.4
     ports:
@@ -383,6 +396,14 @@ services:
       SKYTRACK_ANALYTICS_CLIENT_SECRET: ${SKYTRACK_ANALYTICS_CLIENT_SECRET:-}
       SKYTRACK_DEMO_ADMIN_PASSWORD: ${SKYTRACK_DEMO_ADMIN_PASSWORD:-}
       SKYTRACK_DEMO_USER_PASSWORD: ${SKYTRACK_DEMO_USER_PASSWORD:-}
+      SKYTRACK_SMTP_HOST: ${SKYTRACK_SMTP_HOST:-mailpit}
+      SKYTRACK_SMTP_PORT: ${SKYTRACK_SMTP_PORT:-1025}
+      SKYTRACK_SMTP_FROM: ${SKYTRACK_SMTP_FROM:-no-reply@skytrack.local}
+      SKYTRACK_SMTP_AUTH: ${SKYTRACK_SMTP_AUTH:-false}
+      SKYTRACK_SMTP_STARTTLS: ${SKYTRACK_SMTP_STARTTLS:-false}
+      SKYTRACK_SMTP_SSL: ${SKYTRACK_SMTP_SSL:-false}
+      SKYTRACK_SMTP_USER: ${SKYTRACK_SMTP_USER:-}
+      SKYTRACK_SMTP_PASSWORD: ${SKYTRACK_SMTP_PASSWORD:-}
     # Fail before import if the local credentials needed to seed the realm are absent.
     entrypoint: ["/bin/bash", "-ec"]
     command:
@@ -399,8 +420,11 @@ services:
     networks:
       - default
       - keycloak-db-network
+      - keycloak-mail-network
     depends_on:
       keycloak-db:
+        condition: service_healthy
+      mailpit:
         condition: service_healthy
     healthcheck:
       test:
@@ -415,6 +439,7 @@ services:
       start_period: 60s
 
 networks:
+  keycloak-mail-network:
   keycloak-db-network:
     internal: true
   user-db-network:

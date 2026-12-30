@@ -3,7 +3,47 @@
   "displayName": "SkyTrack",
   "enabled": true,
   "sslRequired": "external",
-  "registrationAllowed": false,
+  "registrationAllowed": true,
+  "registrationEmailAsUsername": false,
+  "duplicateEmailsAllowed": false,
+  "verifyEmail": true,
+  "resetPasswordAllowed": true,
+  "passwordPolicy": "length(12) and notUsername(undefined)",
+  "attributes": {
+    "actionTokenGeneratedByUserLifespan.verify-email": "1800",
+    "actionTokenGeneratedByUserLifespan.reset-credentials": "300"
+  },
+  "smtpServer": {
+    "host": "${SKYTRACK_SMTP_HOST}",
+    "port": "${SKYTRACK_SMTP_PORT}",
+    "from": "${SKYTRACK_SMTP_FROM}",
+    "fromDisplayName": "SkyTrack",
+    "auth": "${SKYTRACK_SMTP_AUTH}",
+    "starttls": "${SKYTRACK_SMTP_STARTTLS}",
+    "ssl": "${SKYTRACK_SMTP_SSL}",
+    "user": "${SKYTRACK_SMTP_USER}",
+    "password": "${SKYTRACK_SMTP_PASSWORD}"
+  },
+  "groups": [
+    {
+      "name": "skytrack-registered-users",
+      "clientRoles": { "analytics-preferences-service": ["user"] }
+    }
+  ],
+  "defaultGroups": ["/skytrack-registered-users"],
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "name": "declarative-user-profile",
+        "providerId": "declarative-user-profile",
+        "config": {
+          "kc.user.profile.config": [
+            "{\"attributes\":[{\"name\":\"username\",\"displayName\":\"${username}\",\"validations\":{\"length\":{\"min\":3,\"max\":100},\"username-prohibited-characters\":{},\"up-username-not-idn-homograph\":{}},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]}},{\"name\":\"email\",\"displayName\":\"${email}\",\"validations\":{\"email\":{},\"length\":{\"max\":254}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]}},{\"name\":\"firstName\",\"displayName\":\"${firstName}\",\"validations\":{\"length\":{\"max\":100},\"person-name-prohibited-characters\":{}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]}},{\"name\":\"lastName\",\"displayName\":\"${lastName}\",\"validations\":{\"length\":{\"max\":100},\"person-name-prohibited-characters\":{}},\"required\":{\"roles\":[\"user\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\",\"user\"]}}],\"groups\":[{\"name\":\"user-metadata\",\"displayHeader\":\"User metadata\",\"displayDescription\":\"Attributes, which refer to user metadata\"}]}"
+          ]
+        }
+      }
+    ]
+  },
   "roles": {
     "client": {
       "analytics-preferences-service": [

@@ -1,9 +1,11 @@
 import { Component, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { Dropdown, Offcanvas } from 'bootstrap';
 import { filter } from 'rxjs';
 import { Theme, ThemeService } from '../../core/theme.service';
 import { AuthService } from '../../core/auth/auth.service';
+import { UserApiService } from '../../features/users/user-api.service';
 import { ToastService } from '../../shared/components/toast';
 
 @Component({
@@ -47,6 +49,9 @@ export class AdminLayout {
   ];
 
   constructor() {
+    inject(UserApiService).getMine().pipe(takeUntilDestroyed()).subscribe({ error: () => {
+      // The interceptor reports request failures and Mon profil offers a retry.
+    } });
     inject(Router)
       .events.pipe(filter((e) => e instanceof NavigationEnd))
       .subscribe(() => Offcanvas.getInstance('#sidebar')?.hide());

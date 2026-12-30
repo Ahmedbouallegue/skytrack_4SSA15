@@ -22,6 +22,9 @@ final class SkyTrackAuthorities implements Converter<Jwt, Collection<GrantedAuth
         if (!"skytrack-web".equals(client) && !"analytics-preferences-service".equals(client)) {
             return List.of();
         }
+        if (!Boolean.TRUE.equals(jwt.getClaims().get("email_verified"))) {
+            return List.of();
+        }
         if (!(jwt.getClaims().get("resource_access") instanceof Map<?, ?> resources)
                 || !(resources.get("analytics-preferences-service") instanceof Map<?, ?> analytics)
                 || !(analytics.get("roles") instanceof Collection<?> roles)) {

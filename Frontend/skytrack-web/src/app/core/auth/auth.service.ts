@@ -52,6 +52,11 @@ export class AuthService {
     return this.keycloak.logout({ redirectUri: this.callback });
   }
 
+  changePassword(): Promise<void> {
+    this.rememberPath('/admin/mon-profil');
+    return this.keycloak.login({ action: 'UPDATE_PASSWORD', prompt: 'login', redirectUri: this.callback });
+  }
+
   async accessToken(): Promise<string | undefined> {
     if (!this.keycloak.authenticated) return undefined;
     try {
@@ -71,7 +76,8 @@ export class AuthService {
   private updateSession(): void {
     this.session.set(this.keycloak.authenticated ? {
       username: this.keycloak.tokenParsed?.['preferred_username'] ?? this.keycloak.subject ?? '',
-      roles: this.keycloak.resourceAccess?.['analytics-preferences-service']?.roles ?? [],
+      roles: this.keycloak.tokenParsed?.['email_verified'] === true
+        ? this.keycloak.resourceAccess?.['analytics-preferences-service']?.roles ?? [] : [],
     } : null);
   }
 

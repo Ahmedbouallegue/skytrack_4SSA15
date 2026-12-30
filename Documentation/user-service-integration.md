@@ -51,8 +51,8 @@ Keycloak remains authoritative for credentials and roles. The README's original 
 
 - Canonical issuer is `http://localhost:8089/realms/skytrack`. Containers retrieve signing keys from `http://keycloak:8080/realms/skytrack/protocol/openid-connect/certs`.
 - The Gateway and User Service independently authenticate requests. The User Service validates the RS256 signature, issuer, `skytrack-api` audience, and expiration. IdentityModel caches and refreshes the Keycloak signing keys.
-- Human permissions use `resource_access.analytics-preferences-service.roles` from the `skytrack-web` or `analytics-preferences-service` client. The Gateway's machine identity has no user-profile permission.
-- An administrator can create a pending profile using its intended username and email. The account holder signs in, opens **Mon profil**, supplies their names and saves. First association requires both a matching normalized username and a verified email in the token. The same flow creates a new profile if neither value belongs to an existing profile.
+- Human permissions require `email_verified: true` and use `resource_access.analytics-preferences-service.roles` from the `skytrack-web` or `analytics-preferences-service` client. The Gateway's machine identity has no user-profile permission.
+- The signed-in Angular layout calls `GET /api/users/me`. It retrieves the profile by subject or initializes one from Keycloak token claims if both normalized identity fields are available. An existing pending profile can be associated through the legacy path only when the token contains a verified email and both normalized fields match the same unlinked row. Unverified collisions return HTTP 409. See the [registration guide](user-registration.md).
 - The validated `sub` permanently binds the profile. Request bodies cannot supply a subject or transfer ownership. A user can change their own names. Deactivation blocks personal profile access and Alert recipient selection. It does not revoke the Keycloak session or access to other services.
 - If Keycloak changes a linked account's username or email, the association remains based on `sub`. Updating stored identity fields after such a change requires a separate, verified reconciliation procedure.
 
@@ -65,7 +65,7 @@ Keycloak remains authoritative for credentials and roles. The README's original 
 | `POST /api/users` | Admin | 201 with an unlinked profile and Location header |
 | `PUT /api/users/{id}` | Admin | 200 with updated profile. Use `active: true` to reactivate |
 | `DELETE /api/users/{id}` | Admin | 204 after soft deactivation, or 404 |
-| `GET /api/users/me` | Admin or user | 200 for an active linked profile, 404 before association, or 403 when inactive |
+| `GET /api/users/me` | Admin or user | 200 for an active profile, including on initial provisioning. 403 when inactive or required identity claims are invalid, 409 for an identity conflict, or 404 when a legacy verified account needs to supply names |
 | `PUT /api/users/me` | Admin or user | 200 after linking, creating or updating an owned profile |
 | `GET /health/users` | Public | Gateway routes to database-backed `/actuator/health` |
 | `GET /user-service/v3/api-docs` | Public | User Service OpenAPI document through the Gateway |
@@ -144,13 +144,13 @@ node docker/keycloak/user_browser_smoke.cjs
 
 1. Set `gateway` to `http://localhost:8080`. Request an access token from `http://localhost:8089/realms/skytrack/protocol/openid-connect/token` using Basic Authorization with the confidential Analytics client ID and its local secret. Use form fields `grant_type=password`, `username`, and `password` with each demo account. Keep secrets and tokens in local Postman values. This grant is for the existing academic demo. Angular uses Authorization Code with PKCE.
 2. Send `GET {{gateway}}/api/users` without a token and then with the regular token. Expect 401 and 403 respectively. Send it with the admin token and expect 200.
-3. As a demo account, `GET /api/users/me`. If it returns 404, send `PUT /api/users/me` with `{"firstName":"Demo","lastName":"SkyTrack"}`. Record the numeric ID. Both demo accounts should receive their own ID.
+3. As a demo account, `GET /api/users/me` and record the numeric ID. Both demo accounts should receive their own ID. A legacy verified account missing its name claims can supply its first and last names with `PUT /api/users/me`.
 4. As admin, create a synthetic pending profile. Retrieve it by ID, edit the names, and submit another profile with the same email in a different case. Expect 409 on the duplicate. Deactivate the original using DELETE and verify its `active` value is false. Set it to true using PUT to demonstrate reactivation.
 5. As admin, send `POST /api/alerts` with a valid city ID, `type`, `severity`, and `userIds` containing an active profile ID. Inspect `GET /api/alerts/{id}/notifications`. Repeat with an inactive ID and an unknown ID. Expect 409 and 404 respectively, with neither failed alert persisted.
 
 ### Individual academic demonstration
 
-1. Show the eighteen containers, the private PostgreSQL volume, and the nine dashboard indicators.
+1. Show the nineteen containers, the private PostgreSQL volume, and the nine dashboard indicators.
 2. Open Eureka and Swagger. Show the registered service, its lease renewal and the User Service schema.
 3. Sign into Angular as a regular user and open **Mon profil**. Show the profile ID, edit the names and reload. Try opening `/admin/utilisateurs` directly to demonstrate the route guard.
 4. Sign in as admin. Open **Utilisateurs**, search for the demo profile, and demonstrate pending-profile creation, detail editing, deactivation and reactivation.

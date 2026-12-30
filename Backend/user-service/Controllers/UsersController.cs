@@ -36,6 +36,7 @@ public sealed class UsersController(ProfileService profiles) : ControllerBase
     }
 
     [HttpGet("me"), Authorize(Policy = "Human")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public Task<UserResponse> GetOwn(CancellationToken cancellationToken) =>
         profiles.GetOwnAsync(User, cancellationToken);
 

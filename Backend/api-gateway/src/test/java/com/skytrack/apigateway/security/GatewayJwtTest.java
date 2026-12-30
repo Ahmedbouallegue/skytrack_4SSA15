@@ -69,6 +69,13 @@ class GatewayJwtTest {
         assertThat(status(token(ISSUER, "skytrack-api", validUntil(), "admin", SIGNING_KEY))).isEqualTo(200);
     }
 
+    @Test
+    void deniesHumanRolesWithoutABooleanVerifiedEmailClaim() throws Exception {
+        assertThat(status(token(ISSUER, "skytrack-api", validUntil(), "admin", SIGNING_KEY, null))).isEqualTo(403);
+        assertThat(status(token(ISSUER, "skytrack-api", validUntil(), "admin", SIGNING_KEY, false))).isEqualTo(403);
+        assertThat(status(token(ISSUER, "skytrack-api", validUntil(), "admin", SIGNING_KEY, "true"))).isEqualTo(403);
+    }
+
     private int status(String token) throws Exception {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/security-probe"));
         if (token != null) request.header("Authorization", "Bearer " + token);
@@ -78,8 +85,14 @@ class GatewayJwtTest {
     private static Instant validUntil() { return Instant.now().plusSeconds(300); }
 
     private static String token(String issuer, String audience, Instant expires, String role, RSAKey key) throws Exception {
+        return token(issuer, audience, expires, role, key, true);
+    }
+
+    private static String token(String issuer, String audience, Instant expires, String role, RSAKey key,
+                                Object emailVerified) throws Exception {
         JWTClaimsSet claims = new JWTClaimsSet.Builder().issuer(issuer).subject("security-test")
                 .audience(audience).expirationTime(Date.from(expires)).claim("azp", "skytrack-web")
+                .claim("email_verified", emailVerified)
                 .claim("resource_access", Map.of("analytics-preferences-service", Map.of("roles", List.of(role))))
                 .build();
         SignedJWT jwt = new SignedJWT(new JWSHeader.Builder(JWSAlgorithm.RS256).keyID("test").build(), claims);

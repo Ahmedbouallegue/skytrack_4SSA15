@@ -51,6 +51,8 @@ public static class KeycloakAuthentication
         foreach (var existing in identity.FindAll(ClaimTypes.Role).ToList())
             identity.RemoveClaim(existing);
         if (identity.FindFirst("azp")?.Value is not ("skytrack-web" or "analytics-preferences-service") ||
+            identity.FindFirst("email_verified") is not { ValueType: ClaimValueTypes.Boolean } verified ||
+            !bool.TryParse(verified.Value, out var emailVerified) || !emailVerified ||
             identity.FindFirst("resource_access")?.Value is not { } access)
             return Task.CompletedTask;
 

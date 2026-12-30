@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { finalize } from 'rxjs';
+import { AuthService } from '../../core/auth/auth.service';
 import { PageHeaderComponent } from '../../shared/components/page-header';
 import { UserApiService, UserProfile, profileError } from './user-api.service';
 
@@ -31,10 +32,17 @@ import { UserApiService, UserProfile, profileError } from './user-api.service';
     } @else if (!busy()) {
       <button type="button" class="btn btn-light" (click)="load()">Réessayer</button>
     }
+    <div class="mt-3">
+      <button type="button" class="btn btn-light" (click)="changePassword()" [disabled]="openingPasswordChange()">
+        Changer le mot de passe
+      </button>
+      @if (passwordChangeFailed()) { <p role="alert">Impossible d’ouvrir la page de mot de passe Keycloak.</p> }
+    </div>
   `,
 })
 export class MyProfilePage {
   private readonly api = inject(UserApiService);
+  private readonly auth = inject(AuthService);
   protected readonly form = inject(NonNullableFormBuilder).group({
     firstName: ['', [Validators.required, Validators.maxLength(100)]],
     lastName: ['', [Validators.required, Validators.maxLength(100)]],
@@ -44,8 +52,19 @@ export class MyProfilePage {
   protected readonly busy = signal(false);
   protected readonly saved = signal(false);
   protected readonly error = signal('');
+  protected readonly openingPasswordChange = signal(false);
+  protected readonly passwordChangeFailed = signal(false);
 
   constructor() { this.load(); }
+
+  protected changePassword(): void {
+    this.openingPasswordChange.set(true);
+    this.passwordChangeFailed.set(false);
+    void this.auth.changePassword().catch(() => {
+      this.openingPasswordChange.set(false);
+      this.passwordChangeFailed.set(true);
+    });
+  }
 
   protected load(): void {
     this.busy.set(true);
@@ -54,6 +73,8 @@ export class MyProfilePage {
       next: profile => this.showProfile(profile),
       error: (error: HttpErrorResponse) => {
         if (error.status === 404) this.ready.set(true);
+        else if (error.status === 409)
+          this.error.set('Votre compte correspond à un profil existant. Contactez un administrateur SkyTrack.');
         else this.error.set(profileError(error));
       },
     });

@@ -2,6 +2,8 @@
 
 Pour démarrer la pile sécurisée et effectuer la validation Keycloak, consulter le [guide d’intégration](Documentation/keycloak-integration.md).
 
+Pour configurer l’inscription, la vérification par e-mail, Mailpit et la gestion des mots de passe, consulter le [guide d’authentification et de gestion des comptes](Documentation/authentication-account-management.md). La pile locale contient 19 conteneurs. Mailpit est accessible sur `http://localhost:8025`.
+
 Pour présenter l’analyse météo, OpenFeign et RabbitMQ, consulter le [guide de communication distribuée](Documentation/distributed-communication.md).
 
 ## 🎯 Objectif du projet

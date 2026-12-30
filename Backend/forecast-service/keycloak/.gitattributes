@@ -1,2 +1,0 @@
-# Scripts bash : fins de ligne LF (CRLF casse "set -euo pipefail")
-*.sh text eol=lf

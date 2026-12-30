@@ -116,9 +116,10 @@ Protection par **timeout** (2 s) et **circuit breaker** (Resilience4j) sur le cl
 | Lecture simple (`GET /api/forecasts`, `/{id}`) | **Aucun impact** : n'appelle pas le Location Service. |
 | Lecture enrichie (`GET /{id}/details`) | **Mode dégradé** : la prévision est renvoyée avec `cityName: null` (`200`). La météo reste consultable. |
 | Création (`POST`) | **Refus** avec `503 Service Unavailable` : on n'enregistre pas une prévision dont la ville n'a pas pu être vérifiée. |
-| Modification / suppression | Pas d'appel au Location Service (le `cityId` n'est pas modifiable). |
+| Modification (`PUT`) | La ville est revérifiée (elle a pu être supprimée) : `404` ou `503` comme à la création. |
+| Suppression | Pas d'appel au Location Service. |
 
-Implémentation : `client/LocationClient` (interface `@FeignClient(name = "location-service")`) et `client/LocationGateway`, qui entoure l'appel du circuit breaker `location` (Resilience4j). Un `404` du Location Service n'est pas compté comme un échec : il signifie simplement que la ville n'existe pas.
+Implémentation : `client/LocationClient` (interface `@FeignClient(name = "location-service", configuration = CallerBearer.class)`) et `client/LocationGateway`, qui entoure l'appel du circuit breaker `location` (Resilience4j). Un `404` du Location Service n'est pas compté comme un échec : il signifie simplement que la ville n'existe pas.
 
 Tests réalisés avec le vrai Location Service (enregistré dans Eureka) :
 
@@ -186,10 +187,25 @@ Tests réalisés (Eureka, Location, IoT, API Gateway et Keycloak démarrés) :
 | – | `/details` | `"cityName": "Ariana"`, `"station": {"id":"1","name":"lpp"}`, `"latestMeasurement": {...}` |
 
 Tests automatisés : `IotGatewayTest` (404 → vide, service arrêté → 503, JSON illisible → 502, dernière mesure)
-et `ForecastServiceTest` (règles 3 et 4, IoT indisponible, détails enrichis et mode dégradé). 30 tests, tous verts.
+et `ForecastServiceTest` (règles 3 et 4, IoT indisponible, détails enrichis et mode dégradé). 31 tests, tous verts.
 
-Remarque : l'IoT Sensor Service renvoie actuellement `"timestamp": null` dans les mesures lues ; la dernière mesure
-est alors la dernière de la liste (triée par date côté IoT).
+Si une mesure arrive sans `timestamp`, la dernière mesure retenue est la dernière de la liste (triée par date côté IoT).
+
+#### Démo sur la stack Docker complète
+
+Le script [`demo/demo-openfeign.ps1`](demo/demo-openfeign.ps1) rejoue tous les scénarios via l'API Gateway,
+avec de vrais tokens Keycloak (comptes `skytrack-admin` et `skytrack-user`) :
+
+```powershell
+docker compose --env-file .env.keycloak.local up -d --build
+powershell -ExecutionPolicy Bypass -File Backend/forecast-service/demo/demo-openfeign.ps1
+```
+
+Résultat obtenu (stack Docker de `main`, 30/12/2026) : **9 / 9 scénarios conformes**
+(401 sans token, 403 rôle USER, 201, 409 doublon, 409 station sans mesure, 404 station, 404 ville,
+200 `/details` avec `cityName`, `station` et `latestMeasurement`, 204 suppression).
+IoT arrêté (`docker compose stop iot-sensor-service`) : `POST` avec station **503**, sans station **201**,
+`/details` → `station: null`.
 
 ## 5. Lancement
 
@@ -283,65 +299,47 @@ Le service n'a pas encore d'API métier : les requêtes mesurées sont des appel
 
 ## 7. Sécurité (Keycloak, OAuth2 Resource Server)
 
-Le service valide les **JWT émis par Keycloak** (realm `SkyTrack`, client `forecast-service`).
-Les rôles du client (`resource_access.forecast-service.roles`) sont convertis en `ROLE_admin` / `ROLE_user`
-par `KeycloakRolesConverter`.
+Le service utilise la **sécurité commune de SkyTrack** : realm Keycloak `skytrack`, importé par `docker compose`
+depuis [`docker/keycloak/skytrack-realm.json`](../../docker/keycloak/skytrack-realm.json).
+`SkyTrackAuthorities` lit les rôles du client `analytics-preferences-service` et les convertit en `ROLE_ADMIN` / `ROLE_USER`,
+pour les tokens émis pour `skytrack-web` (front Angular) ou `analytics-preferences-service` ; l'audience `skytrack-api` est exigée.
 
 | Requête | Accès |
 |---|---|
-| `/actuator/**`, `/swagger-ui.html`, `/v3/api-docs/**` | public (tableau de bord, Eureka, documentation) |
-| `GET /api/forecasts`, `GET /api/forecasts/{id}`, `GET /api/forecasts/{id}/details` | tout token valide (rôle `user` ou `admin`) |
-| `POST`, `PUT`, `DELETE /api/forecasts/**` | rôle **`admin`** (`@PreAuthorize`) |
+| `GET /actuator/health`, `/swagger-ui.html`, `/v3/api-docs/**` | public |
+| `/actuator/**` (autres) | `ADMIN` |
+| `GET /api/forecasts`, `GET /api/forecasts/{id}`, `GET /api/forecasts/{id}/details` | `USER` ou `ADMIN` |
+| `POST`, `PUT`, `DELETE /api/forecasts/**` | `ADMIN` (`@PreAuthorize`) |
 
-Réponses d'erreur au format `ApiError` : **401** (token absent, invalide ou expiré), **403** (rôle admin requis).
-Le token est transmis tel quel par l'API Gateway (en-tête `Authorization`).
-
-### Mise en place
-
-1. Keycloak 26 en local (port 8089, le 8080 étant celui de l'API Gateway) :
-   ```bash
-   docker run -d --name keycloak -p 8089:8080 \
-     -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
-     quay.io/keycloak/keycloak:26.0 start-dev
-   ```
-2. Realm, client, rôles et comptes de test : `bash Backend/forecast-service/keycloak/setup-keycloak.sh`
-   (affiche le secret du client à la fin).
-
-| Compte de test | Mot de passe | Rôle |
-|---|---|---|
-| `admin` | `admin` | `admin` |
-| `user` | `user` | `user` |
-
-Configuration (`application.properties`, surchargeable par variables d'environnement) :
+**Propagation du token** : Location et IoT sont eux aussi sécurisés. `CallerBearer` (intercepteur Feign) ajoute le token
+de l'utilisateur à chaque appel OpenFeign. Le circuit breaker est configuré sans pool de threads
+(`spring.cloud.circuitbreaker.resilience4j.disable-thread-pool=true`) : l'appel Feign reste sur le thread de la requête,
+où se trouve le token ; sinon Location et IoT répondraient `401`.
 
 | Propriété | Variable | Défaut |
 |---|---|---|
-| `spring.security.oauth2.resourceserver.jwt.issuer-uri` | `KEYCLOAK_ISSUER_URI` | `http://localhost:8089/realms/SkyTrack` |
-| `spring.security.oauth2.resourceserver.jwt.jwk-set-uri` | `KEYCLOAK_JWK_SET_URI` | `http://localhost:8089/realms/SkyTrack/protocol/openid-connect/certs` |
+| `spring.security.oauth2.resourceserver.jwt.issuer-uri` | `SKYTRACK_ISSUER_URI` | `http://localhost:8089/realms/skytrack` |
+| `spring.security.oauth2.resourceserver.jwt.jwk-set-uri` | `SKYTRACK_JWK_SET_URI` | `http://localhost:8089/realms/skytrack/protocol/openid-connect/certs` |
 
-Dans Docker, garder `KEYCLOAK_ISSUER_URI` égal à l'adresse utilisée pour **obtenir** le token
-(claim `iss`, ex. `http://localhost:8089/...`) et pointer `KEYCLOAK_JWK_SET_URI` vers `http://keycloak:8080/realms/SkyTrack/protocol/openid-connect/certs`.
+### Obtenir un token (Postman ou PowerShell)
 
-### Obtenir un token (Postman ou curl)
+Comptes de démonstration : `skytrack-admin` (ADMIN) et `skytrack-user` (USER), mots de passe définis dans
+`.env.keycloak.local` (copie locale de `.env.keycloak.example`, non versionnée).
 
-Postman : Authorization > OAuth 2.0 > Grant type **Password Credentials**,
-Access Token URL `http://localhost:8089/realms/SkyTrack/protocol/openid-connect/token`,
-Client ID `forecast-service`, Client Secret (onglet Credentials du client), Username / Password `admin` / `admin`.
-Swagger : bouton **Authorize**, coller l'access token.
-
-```bash
-TOKEN=$(curl -s -u "forecast-service:<client-secret>" -d grant_type=password -d username=admin -d password=admin \
-  http://localhost:8089/realms/SkyTrack/protocol/openid-connect/token | python -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
-curl -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/forecasts
+```powershell
+$token = (Invoke-RestMethod -Method Post http://localhost:8089/realms/skytrack/protocol/openid-connect/token -Body @{
+  grant_type = 'password'; client_id = 'analytics-preferences-service'; client_secret = '<SKYTRACK_ANALYTICS_CLIENT_SECRET>'
+  username = 'skytrack-admin'; password = '<SKYTRACK_DEMO_ADMIN_PASSWORD>' }).access_token
+Invoke-RestMethod http://localhost:8080/api/forecasts -Headers @{ Authorization = "Bearer $token" }
 ```
+
+Swagger : bouton **Authorize**, coller l'access token.
 
 ### Résultats des tests
 
-- Tests automatisés (`ForecastSecurityTest`, MockMvc + JWT simulés) : sans token 401, lecture avec `user` 200,
-  création avec `user` 403, création avec `admin` 201, suppression sans rôle 403. 17 tests au total, tous verts.
-- Test réel (Keycloak + Eureka + Location + API Gateway) : sans token **401** ; `user` lit **200** mais `POST`/`DELETE` **403** ;
-  `admin` crée **201** via la gateway, `/details` renvoie toujours `cityName` (Feign vers Location), supprime **204** ;
-  `/actuator/health` et `/v3/api-docs` restent publics (**200**).
+- Tests automatisés (`ForecastSecurityTest`, MockMvc + JWT simulés, vrai `SkyTrackAuthorities`) : sans token 401,
+  lecture avec USER 200, création avec USER 403, création avec ADMIN 201, token d'un client inconnu 403.
+- Test réel : voir la démo de la section 4 (stack Docker complète, 9 / 9).
 
 ### Équipe SkyTrack
 

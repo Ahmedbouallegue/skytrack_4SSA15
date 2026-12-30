@@ -24,9 +24,9 @@ public class DependenciesHealthIndicator implements HealthIndicator {
     @Override
     public Health health() {
         List<String> services = discoveryClient.getServices();
-        boolean location = services.contains("location");
-        boolean user = services.contains("user");
-        boolean forecast = services.contains("forecast");
+        boolean location = services.contains("location-service");
+        boolean user = services.contains("user-service");
+        boolean forecast = services.contains("forecast-service");
 
         return Health.up()
                 .withDetail("location", location ? "disponible" : "absent")

@@ -38,7 +38,10 @@ public class NotificationService {
                 .toList();
 
         targets.forEach(remoteReferences::requireUser);
+        return saveForValidatedRecipients(alert, targets, message);
+    }
 
+    List<NotificationResponse> saveForValidatedRecipients(Alert alert, List<Long> targets, String message) {
         List<Notification> notifications = targets.stream()
                 .map(userId -> new Notification(alert.getId(), userId, message))
                 .toList();

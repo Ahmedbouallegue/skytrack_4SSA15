@@ -5,8 +5,8 @@ Microservice 4 of SkyTrack. Spring Boot 3.5 (Java 17), MongoDB, Spring Cloud Ope
 - `Alert` (collection `alerts`): `id`, `cityId`, `type`, `severity` (`LOW` | `MEDIUM` | `HIGH` | `CRITICAL`), `createdAt`
 - `Notification` (collection `notifications`): `id`, `alertId`, `userId`, `message`, `read`
 - 1 `Alert` → * `Notification` (each notification stores its `alertId`; deleting an alert deletes its notifications)
-- `cityId` is checked against the **Location Service** (`GET {LOCATION_SERVICE_URL}/api/cities/{id}`)
-- `userId` is checked against the **User Service** (.NET) (`GET {USER_SERVICE_URL}/api/users/{id}`)
+- `cityId` is checked against the **Location Service** (`GET /api/cities/{id} via Eureka service ID `location-service``)
+- `userId` is checked against the **User Service** (.NET) through Eureka (`GET /api/users/{id}`). The caller's JWT is forwarded, and only active users can receive notifications.
 
 ## Run
 
@@ -37,8 +37,6 @@ Swagger UI: http://localhost:8083/swagger-ui.html · Health: http://localhost:80
 | Variable | Default |
 |---|---|
 | `MONGODB_URI` | `mongodb://localhost:27018/skytrack_alerts` |
-| `LOCATION_SERVICE_URL` | `http://localhost:8081` |
-| `USER_SERVICE_URL` | `http://localhost:8080` |
 | `REMOTE_CHECKS_ENABLED` | `true` |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:4200` (comma-separated) |
 | `EUREKA_URL` | `http://localhost:8761/eureka` |

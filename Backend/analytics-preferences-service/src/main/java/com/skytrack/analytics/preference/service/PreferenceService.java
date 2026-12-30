@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.Locale;
 import java.util.Set;
+import java.util.List;
 
 @Service
 public class PreferenceService {
@@ -20,6 +21,10 @@ public class PreferenceService {
 
     public PreferenceService(UserPreferenceRepository repository) {
         this.repository = repository;
+    }
+
+    public List<UserPreference> getAllPreferences() {
+        return repository.findAll();
     }
 
     public UserPreference getByUserId(String userId) {
@@ -63,6 +68,11 @@ public class PreferenceService {
         validateAndNormalize(existing);
 
         return repository.save(existing);
+    }
+
+    public void delete(String userId) {
+        UserPreference existing = getByUserId(userId);
+        repository.delete(existing);
     }
 
     private void validateAndNormalize(UserPreference preference) {

@@ -31,9 +31,10 @@ import com.skytrack.forecast.repository.ForecastRepository;
 /**
  * Règles métier des prévisions.
  *
- * Communication avec le Location Service (OpenFeign, via {@link LocationGateway}) :
- * - création : le cityId doit exister (404 sinon, 503 si Location est indisponible) ;
- * - lecture enrichie : ajoute le nom de la ville (null si Location est indisponible).
+ * Communication synchrone (OpenFeign) avec deux services, via {@link LocationGateway} et {@link IotGateway} :
+ * - création / modification : la ville doit exister (404 sinon, 503 si Location est indisponible) ;
+ *   la station éventuelle doit exister et avoir mesuré depuis 24 h (404 / 409, 503 si l'IoT est indisponible) ;
+ * - lecture enrichie : nom de la ville + station et dernière mesure (null si le service est indisponible).
  */
 @Service
 public class ForecastService {
@@ -103,10 +104,7 @@ public class ForecastService {
         if (repository.existsByCityIdAndDate(request.cityId(), request.date())) {
             throw new ForecastAlreadyExistsException(request.cityId(), request.date());
         }
-        // Appel synchrone au Location Service : on n'enregistre pas une prévision pour une ville inconnue
-        if (locationGateway.findCity(request.cityId()).isEmpty()) {
-            throw new CityNotFoundException(request.cityId());
-        }
+        requireCity(request.cityId());
         requireActiveStation(request.stationId());
         Forecast forecast = new Forecast(request.cityId(), request.date(), request.summary(),
                 toWeatherDetail(request.weatherDetail()));
@@ -124,6 +122,8 @@ public class ForecastService {
                 && repository.existsByCityIdAndDate(request.cityId(), request.date())) {
             throw new ForecastAlreadyExistsException(request.cityId(), request.date());
         }
+        // La ville a pu être supprimée depuis la création : on revérifie avant d'enregistrer
+        requireCity(request.cityId());
         forecast.setDate(request.date());
         forecast.setSummary(request.summary());
         forecast.setWeatherDetail(toWeatherDetail(request.weatherDetail()));
@@ -132,6 +132,13 @@ public class ForecastService {
             forecast.setStationId(request.stationId());
         }
         return save(forecast);
+    }
+
+    /** Appel synchrone au Location Service : pas de prévision pour une ville inconnue (404, 503 s'il ne répond pas). */
+    private void requireCity(Long cityId) {
+        if (locationGateway.findCity(cityId).isEmpty()) {
+            throw new CityNotFoundException(cityId);
+        }
     }
 
     /** Appel synchrone à l'IoT Sensor Service : station existante et active (mesure depuis 24 h). */

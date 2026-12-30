@@ -1,5 +1,7 @@
 package com.skytrack.alertnotification.controller;
 
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.skytrack.alertnotification.dto.NotificationResponse;
 import com.skytrack.alertnotification.dto.UnreadCountResponse;
 import com.skytrack.alertnotification.service.NotificationService;
@@ -19,7 +21,9 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 import java.util.Map;
 
+@PreAuthorize("hasRole('ADMIN')")
 @RestController
+@SecurityRequirement(name = "bearerAuth")
 @RequestMapping("/api/notifications")
 @Tag(name = "Notifications", description = "Notifications envoyées aux utilisateurs")
 public class NotificationController {

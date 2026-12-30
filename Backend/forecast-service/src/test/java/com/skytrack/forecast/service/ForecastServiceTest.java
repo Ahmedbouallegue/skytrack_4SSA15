@@ -67,6 +67,7 @@ class ForecastServiceTest {
 
         assertThat(created.getCityId()).isEqualTo(1L);
         assertThat(created.getWeatherDetail().getHumidity()).isEqualTo(58.0);
+        verify(locationGateway).findCity(1L);
     }
 
     @Test
@@ -103,6 +104,20 @@ class ForecastServiceTest {
 
         assertThat(updated.getSummary()).isEqualTo("Ensoleillé");
         assertThat(updated.getWeatherDetail().getTemperature()).isEqualTo(22.4);
+        verify(locationGateway).findCity(1L);
+    }
+
+    @Test
+    void missingCityOrUnavailableLocationCannotPersistAChange() {
+        Forecast existing = new Forecast(1L, DAY, "Nuageux", new WeatherDetail(18.0, 70.0, 10.0, 1010.0));
+        when(repository.findById("f1")).thenReturn(Optional.of(existing));
+        when(locationGateway.findCity(1L)).thenReturn(Optional.empty())
+                .thenThrow(new LocationUnavailableException());
+
+        assertThatThrownBy(() -> service.create(request(1, DAY))).isInstanceOf(CityNotFoundException.class);
+        assertThatThrownBy(() -> service.update("f1", request(1, DAY))).isInstanceOf(LocationUnavailableException.class);
+        verify(repository, never()).save(any());
+        assertThat(existing.getSummary()).isEqualTo("Nuageux");
     }
 
     @Test

@@ -6,8 +6,11 @@ import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
-/** Client OpenFeign de l'IoT Sensor Service : nom Eureka, aucune URL ni port en dur. */
-@FeignClient(name = "iot-sensor-service")
+/**
+ * Client OpenFeign de l'IoT Sensor Service : nom Eureka, aucune URL ni port en dur.
+ * {@link CallerBearer} transmet le token Keycloak de l'appelant (l'IoT est sécurisé).
+ */
+@FeignClient(name = "iot-sensor-service", configuration = CallerBearer.class)
 public interface IotClient {
 
     @GetMapping("/api/stations/{id}")

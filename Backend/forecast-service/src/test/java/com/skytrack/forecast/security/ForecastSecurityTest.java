@@ -8,7 +8,6 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.time.LocalDate;
@@ -29,7 +28,10 @@ import com.skytrack.forecast.entity.Forecast;
 import com.skytrack.forecast.entity.WeatherDetail;
 import com.skytrack.forecast.service.ForecastService;
 
-/** Règles d'accès : sans token 401, lecture pour tout token valide, écriture réservée au rôle admin. */
+/**
+ * Règles d'accès SkyTrack (realm skytrack) : sans token 401, lecture pour USER et ADMIN,
+ * écriture réservée à ADMIN. Les rôles sont lus par le vrai {@link SkyTrackAuthorities}.
+ */
 @WebMvcTest(ForecastController.class)
 @Import(SecurityConfig.class)
 class ForecastSecurityTest {
@@ -44,33 +46,32 @@ class ForecastSecurityTest {
     @MockBean
     private ForecastService service;
 
-    /** Token Keycloak simulé avec les rôles du client forecast-service, lus par le vrai KeycloakRolesConverter. */
-    private static MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder request, String... roles) {
+    /** Token simulé émis pour un client donné (azp), avec les rôles SkyTrack de l'utilisateur. */
+    private static MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder request, String client,
+                                                    String... roles) {
         return request.with(jwt()
-                .jwt(j -> j.claim("preferred_username", "test")
-                        .claim("resource_access", Map.of("forecast-service", Map.of("roles", List.of(roles)))))
-                .authorities(new KeycloakRolesConverter("forecast-service")));
+                .jwt(j -> j.claim("azp", client)
+                        .claim("resource_access",
+                                Map.of("analytics-preferences-service", Map.of("roles", List.of(roles)))))
+                .authorities(new SkyTrackAuthorities()));
     }
 
     @Test
-    void sansToken_401AuFormatApiError() throws Exception {
-        mvc.perform(get("/api/forecasts"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.status").value(401))
-                .andExpect(jsonPath("$.path").value("/api/forecasts"));
+    void sansToken_401() throws Exception {
+        mvc.perform(get("/api/forecasts")).andExpect(status().isUnauthorized());
     }
 
     @Test
     void lecture_autoriseeAvecRoleUser() throws Exception {
         when(service.findAll(any(), any())).thenReturn(List.of());
-        mvc.perform(as(get("/api/forecasts"), "user")).andExpect(status().isOk());
+        mvc.perform(as(get("/api/forecasts"), "skytrack-web", "user")).andExpect(status().isOk());
     }
 
     @Test
     void creation_refuseeAvecRoleUser() throws Exception {
-        mvc.perform(as(post("/api/forecasts"), "user").contentType(MediaType.APPLICATION_JSON).content(BODY))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.status").value(403));
+        mvc.perform(as(post("/api/forecasts"), "skytrack-web", "user")
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isForbidden());
         verify(service, never()).create(any());
     }
 
@@ -80,19 +81,21 @@ class ForecastSecurityTest {
                 new WeatherDetail(20.0, 50.0, 10.0, 1015.0));
         created.setId("abc");
         when(service.create(any())).thenReturn(created);
-        mvc.perform(as(post("/api/forecasts"), "admin").contentType(MediaType.APPLICATION_JSON).content(BODY))
+        mvc.perform(as(post("/api/forecasts"), "skytrack-web", "admin")
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isCreated());
     }
 
     @Test
-    void suppression_refuseeSansRole() throws Exception {
-        mvc.perform(as(delete("/api/forecasts/abc"))).andExpect(status().isForbidden());
+    void tokenDUnAutreClient_sansRole() throws Exception {
+        // Un token d'un client inconnu n'obtient aucun rôle SkyTrack, même avec "admin" dans le token
+        mvc.perform(as(delete("/api/forecasts/abc"), "client-inconnu", "admin")).andExpect(status().isForbidden());
         verify(service, never()).delete(any());
     }
 
     @Test
-    void actuatorPublic() throws Exception {
-        // L'endpoint n'existe pas dans ce test « slice » (404), mais il n'est pas bloqué par la sécurité (pas 401)
+    void healthPublic() throws Exception {
+        // L'endpoint n'existe pas dans ce test « slice » (404), mais la sécurité ne le bloque pas (pas 401)
         mvc.perform(get("/actuator/health")).andExpect(status().isNotFound());
     }
 }

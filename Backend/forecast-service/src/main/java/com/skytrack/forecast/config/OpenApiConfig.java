@@ -13,14 +13,14 @@ import io.swagger.v3.oas.annotations.servers.Server;
  * Métadonnées OpenAPI.
  * Le serveur relatif "/" fait passer les appels « Try it out » par l'hôte qui affiche Swagger :
  * le service lui-même (:8082) ou l'API Gateway (:8090) dans le portail unifié.
- * Bouton « Authorize » : coller un access token Keycloak (realm SkyTrack, client forecast-service).
+ * Bouton « Authorize » : coller un access token Keycloak (realm skytrack).
  */
 @Configuration
+@SecurityScheme(name = "bearerAuth", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")
 @OpenAPIDefinition(
         info = @Info(title = "SkyTrack — Forecast Service", version = "1.0.0",
                 description = "Prévisions météo par ville (MongoDB, collection forecasts)"),
         servers = @Server(url = "/", description = "Hôte courant (service ou API Gateway)"),
-        security = @SecurityRequirement(name = "keycloak"))
-@SecurityScheme(name = "keycloak", type = SecuritySchemeType.HTTP, scheme = "bearer", bearerFormat = "JWT")
+        security = @SecurityRequirement(name = "bearerAuth"))
 public class OpenApiConfig {
 }

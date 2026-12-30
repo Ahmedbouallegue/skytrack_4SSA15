@@ -1,5 +1,8 @@
 package com.skytrack.location.controller;
 
+import com.skytrack.location.security.SecurityConfig;
+import org.springframework.context.annotation.Import;
+import org.springframework.security.test.context.support.WithMockUser;
 import com.skytrack.location.dto.CityResponse;
 import com.skytrack.location.dto.RegionRequest;
 import com.skytrack.location.dto.RegionResponse;
@@ -31,6 +34,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(RegionController.class)
+@Import(SecurityConfig.class)
+@WithMockUser(roles = "ADMIN")
 class RegionControllerTest {
 
     @Autowired

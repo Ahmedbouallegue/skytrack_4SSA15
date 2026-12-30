@@ -1,0 +1,10 @@
+node_modules
+.angular
+dist
+coverage
+.git
+.idea
+.vscode
+.env*
+.npmrc
+*.log

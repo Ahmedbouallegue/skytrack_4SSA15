@@ -65,7 +65,11 @@ Keycloak remains authoritative for credentials and roles. The README's original 
 | `POST /api/users` | Admin | 201 with an unlinked profile and Location header |
 | `PUT /api/users/{id}` | Admin | 200 with updated profile. Use `active: true` to reactivate |
 | `DELETE /api/users/{id}` | Admin | 204 after soft deactivation, or 404 |
-| `DELETE /api/users/{id}/permanent` | Admin | 204 after deleting the Keycloak account and the profile, 404, 409 for an administrator, including the caller, or 503 if Keycloak is unavailable. Requires `SKYTRACK_USER_SERVICE_CLIENT_SECRET` and `update_realm.py --apply` |
+| `DELETE /api/users/{id}/permanent` | Admin | 204 after permanent cleanup, 404 for a missing profile, 409 for a protected administrator, 502 for a rejected dependency request, or 503 for an unavailable dependency |
+
+Permanent deletion checks the linked account by Keycloak subject. A confirmed account-level 404 allows orphan cleanup. Existing accounts must pass the administrator check, and administrators cannot delete their own profile. The User Service removes the profile's notification records by numeric profile ID and its preferences by Keycloak subject. It keeps the profile inactive until cleanup succeeds so an administrator can retry a partial failure.
+
+Provision the confidential client and its Admin API audience with `python docker/keycloak/update_realm.py --user-service-only --apply`. The command uses `SKYTRACK_USER_SERVICE_CLIENT_SECRET` and updates only the User Service client and service account. Run `python docker/keycloak/user_service_smoke.py --deletion-only` against the running stack to check deletion with disposable accounts.
 | `GET /api/users/me` | Admin or user | 200 for an active profile, including on initial provisioning. 403 when inactive or required identity claims are invalid, 409 for an identity conflict, or 404 when a legacy verified account needs to supply names |
 | `PUT /api/users/me` | Admin or user | 200 after linking, creating or updating an owned profile |
 | `GET /health/users` | Public | Gateway routes to database-backed `/actuator/health` |

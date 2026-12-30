@@ -220,7 +220,17 @@ def user_service_client(token, secret, apply):
     else:
         print('user-service: client unchanged')
 
-    account = send(f'{clients_path}/{client["id"]}/service-account-user', token=token)
+    client_path = f'{clients_path}/{client["id"]}'
+    default_scopes = f'{client_path}/default-client-scopes'
+    admin_scope = next((scope for scope in send(ADMIN_REALM + '/client-scopes', token=token)
+                        if scope['name'] == 'kc-admin-api'), None)
+    if admin_scope is not None and not any(
+            scope['id'] == admin_scope['id'] for scope in send(default_scopes, token=token)):
+        print('user-service: assign the kc-admin-api audience scope')
+        if apply:
+            send(f'{default_scopes}/{admin_scope["id"]}', token=token, method='PUT')
+
+    account = send(f'{client_path}/service-account-user', token=token)
     management_id = find_client('realm-management')['id']
     mapping = f'{ADMIN_REALM}/users/{account["id"]}/role-mappings/clients/{management_id}'
     if any(role['name'] == 'manage-users' for role in send(mapping, token=token)):
@@ -232,7 +242,7 @@ def user_service_client(token, secret, apply):
         send(mapping, token=token, method='POST', payload=[role])
 
 
-def update(env_file, apply, rotate_smtp_password=False):
+def update(env_file, apply, rotate_smtp_password=False, user_service_only=False):
     values = read_env(env_file)
     username = values['KEYCLOAK_ADMIN_USERNAME']
     password = values['KEYCLOAK_ADMIN_PASSWORD']
@@ -241,6 +251,10 @@ def update(env_file, apply, rotate_smtp_password=False):
     token = send('/realms/master/protocol/openid-connect/token', method='POST', form={
         'client_id': 'admin-cli', 'grant_type': 'password', 'username': username, 'password': password,
     })['access_token']
+    if user_service_only:
+        user_service_client(token, values.get('SKYTRACK_USER_SERVICE_CLIENT_SECRET'), apply)
+        return
+
     realm = json.loads(REALM.read_text(encoding='utf-8'))
     clients = {client['clientId']: client for client in realm['clients']}
     changes = []
@@ -303,11 +317,13 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--env-file', type=Path, default=Path('.env.keycloak.local'))
     parser.add_argument('--apply', action='store_true')
+    parser.add_argument('--user-service-only', action='store_true',
+                        help='Limit the update to the User Service client and service account.')
     parser.add_argument('--rotate-smtp-password', action='store_true',
                         help='Write the configured SMTP password even if the delivery settings are unchanged.')
     args = parser.parse_args()
     try:
-        update(args.env_file, args.apply, args.rotate_smtp_password)
+        update(args.env_file, args.apply, args.rotate_smtp_password, args.user_service_only)
     except HTTPError as error:
         sys.exit(f'Keycloak request failed with HTTP {error.code}. Check the local administrator and client settings.')
     except ValueError as error:

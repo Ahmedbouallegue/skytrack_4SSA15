@@ -28,7 +28,9 @@ builder.Services.AddHttpClient<KeycloakAccounts>(client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["Keycloak:Url"]!.TrimEnd('/') + "/");
     client.Timeout = TimeSpan.FromSeconds(5);
-});
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddHttpClient<ProfileRelatedData>(client => client.Timeout = TimeSpan.FromSeconds(5))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ProfileErrors>();

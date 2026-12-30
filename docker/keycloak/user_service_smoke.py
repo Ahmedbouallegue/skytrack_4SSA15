@@ -5,10 +5,10 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from security_smoke import GATEWAY, UI, api, claims, exchange, expect, token
-from update_realm import read_env
+from update_realm import ADMIN_REALM, BASE, read_env, send
 
 
 COMPOSE = ['docker', 'compose', '--env-file', '.env.keycloak.local']
@@ -119,13 +119,99 @@ def check_restart(admin, own, alert):
     print('Graceful deregistration, live Alert 503, re-registration and persistence across restart passed.')
 
 
-def main(restart):
+def check_permanent_deletion(local, admin, user):
+    def keycloak_admin():
+        return send('/realms/master/protocol/openid-connect/token', method='POST', form={
+            'client_id': 'admin-cli', 'grant_type': 'password',
+            'username': local['KEYCLOAK_ADMIN_USERNAME'], 'password': local['KEYCLOAK_ADMIN_PASSWORD'],
+        })['access_token']
+
+    own = own_profile(admin, admin, 'Admin')
+    api(f"{USERS}/{own['id']}/permanent", 409, token=admin, method='DELETE')
+    cities = api('/api/cities', 200, token=admin)
+    users = ADMIN_REALM + '/users'
+    for scenario in ('existing', 'orphan', 'administrator'):
+        label = f'deletion-{scenario}-{uuid.uuid4().hex[:10]}'
+        password = 'Smoke!9-' + uuid.uuid4().hex
+        master = keycloak_admin()
+        send(users, token=master, method='POST', payload={
+            'username': label, 'email': label + '@example.invalid', 'emailVerified': True,
+            'firstName': 'Synthetic', 'lastName': 'Deletion', 'enabled': True,
+            'credentials': [{'type': 'password', 'value': password, 'temporary': False}],
+        })
+        subject = send(users + '?' + urlencode({'username': label, 'exact': 'true'}), token=master)[0]['id']
+        account = users + '/' + quote(subject, safe='')
+        preferences = '/api/preferences/' + quote(subject, safe='')
+        alert_path = None
+        profile_path = None
+        try:
+            bearer = token('analytics-preferences-service', local['SKYTRACK_ANALYTICS_CLIENT_SECRET'], {
+                'grant_type': 'password', 'username': label, 'password': password,
+            })
+            profile = api(ME, 200, token=bearer)
+            assert profile['linked'] and profile['active']
+            profile_path = f"{USERS}/{profile['id']}"
+            permanent = profile_path + '/permanent'
+            api(permanent, 401, method='DELETE')
+            api(permanent, 403, token=user, method='DELETE')
+            api('/api/preferences/me', 201, token=bearer, method='POST', body={
+                'temperatureUnit': 'CELSIUS', 'language': 'en', 'alertsEnabled': True,
+            })
+            if cities:
+                alert = api('/api/alerts', 201, token=admin, method='POST', body={
+                    'cityId': cities[0]['id'], 'type': label, 'severity': 'LOW',
+                    'userIds': [profile['id'], own['id']],
+                })
+                alert_path = f"/api/alerts/{alert['id']}"
+
+            if scenario == 'administrator':
+                clients = ADMIN_REALM + '/clients'
+                query = urlencode({'clientId': 'analytics-preferences-service'})
+                client = send(f'{clients}?{query}', token=master)[0]['id']
+                role = send(f'{clients}/{client}/roles/admin', token=master)
+                send(f'{account}/role-mappings/clients/{client}', token=master, method='POST', payload=[role])
+                api(permanent, 409, token=admin, method='DELETE')
+                api(profile_path, 200, token=admin)
+                api(preferences, 200, token=admin)
+                assert send(account, token=master)['id'] == subject
+            elif scenario == 'orphan':
+                send(account, token=master, method='DELETE')
+                expect(exchange(BASE + account, headers={'Authorization': f'Bearer {master}'})[0], 404, scenario)
+            else:
+                assert send(account, token=master)['id'] == subject
+
+            if scenario == 'administrator':
+                send(account, token=master, method='DELETE')
+            api(permanent, 204, token=admin, method='DELETE')
+            expect(exchange(BASE + account, headers={'Authorization': f'Bearer {master}'})[0], 404, scenario)
+            api(profile_path, 404, token=admin)
+            api(preferences, 404, token=admin)
+            api(ME, 403, token=bearer)
+            if alert_path:
+                remaining = api(alert_path + '/notifications', 200, token=admin)
+                assert [entry['userId'] for entry in remaining] == [own['id']]
+            print(f'Permanent deletion check passed for {scenario}.', flush=True)
+        finally:
+            master = keycloak_admin()
+            exchange(BASE + account, method='DELETE', headers={'Authorization': f'Bearer {master}'})
+            if profile_path:
+                exchange(UI + profile_path + '/permanent', method='DELETE',
+                         headers={'Authorization': f'Bearer {admin}'})
+            if alert_path:
+                api(alert_path, 204, token=admin, method='DELETE')
+            exchange(UI + preferences, method='DELETE', headers={'Authorization': f'Bearer {admin}'})
+
+
+def main(restart, deletion_only):
     local = read_env(Path('.env.keycloak.local'))
     client = 'analytics-preferences-service'
     admin, user = (token(client, local['SKYTRACK_ANALYTICS_CLIENT_SECRET'], {
         'grant_type': 'password', 'username': f'skytrack-{role}',
         'password': local[f'SKYTRACK_DEMO_{role.upper()}_PASSWORD'],
     }) for role in ('admin', 'user'))
+    if deletion_only:
+        check_permanent_deletion(local, admin, user)
+        return
     machine = token('api-gateway', local['SKYTRACK_GATEWAY_CLIENT_SECRET'], {'grant_type': 'client_credentials'})
 
     for service in HEALTH:
@@ -202,4 +288,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--restart-user-service', action='store_true',
                         help='Briefly stop and restart User Service to check outage handling and persistence.')
-    main(parser.parse_args().restart_user_service)
+    parser.add_argument('--deletion-only', action='store_true',
+                        help='Run permanent deletion tests with disposable Keycloak users.')
+    args = parser.parse_args()
+    main(args.restart_user_service, args.deletion_only)

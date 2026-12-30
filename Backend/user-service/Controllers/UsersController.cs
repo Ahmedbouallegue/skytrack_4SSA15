@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SkyTrack.Users.Dtos;
@@ -39,7 +40,8 @@ public sealed class UsersController(ProfileService profiles) : ControllerBase
     [HttpDelete("{id:long}/permanent"), Authorize(Policy = "Admin")]
     public async Task<IActionResult> Delete(long id, CancellationToken cancellationToken)
     {
-        await profiles.DeleteAsync(User, id, cancellationToken);
+        var accessToken = await HttpContext.GetTokenAsync("access_token");
+        await profiles.DeleteAsync(User, id, accessToken, cancellationToken);
         return NoContent();
     }
 

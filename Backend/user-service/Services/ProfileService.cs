@@ -10,7 +10,7 @@ using SkyTrack.Users.Errors;
 namespace SkyTrack.Users.Services;
 
 public sealed class ProfileService(UsersDbContext db, TimeProvider clock,
-    KeycloakAccounts accounts, DeletedSubjects deletedSubjects)
+    KeycloakAccounts accounts, DeletedSubjects deletedSubjects, ProfileRelatedData relatedData)
 {
     public async Task<IReadOnlyList<UserResponse>> ListAsync(CancellationToken cancellationToken) =>
         (await db.Users.AsNoTracking().OrderBy(user => user.Id).ToListAsync(cancellationToken))
@@ -57,10 +57,14 @@ public sealed class ProfileService(UsersDbContext db, TimeProvider clock,
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    /// <summary>Permanently deletes the Keycloak account, then the profile. Safe to retry after a failure.</summary>
-    public async Task DeleteAsync(ClaimsPrincipal administrator, long id, CancellationToken cancellationToken)
+    /// <summary>Keeps the profile available for retry until related data cleanup succeeds.</summary>
+    public async Task DeleteAsync(ClaimsPrincipal administrator, long id, string? accessToken,
+        CancellationToken cancellationToken)
     {
         var user = await FindAsync(id, cancellationToken);
+        if (string.IsNullOrWhiteSpace(accessToken))
+            throw new ProfileException(403, "An administrator access token is required for profile cleanup.");
+
         if (user.KeycloakSubject is { } subject)
         {
             if (subject == Subject(administrator))
@@ -69,6 +73,14 @@ public sealed class ProfileService(UsersDbContext db, TimeProvider clock,
             deletedSubjects.Add(subject);
         }
 
+        // Stop selecting this profile as an alert recipient while cleanup is in progress.
+        if (user.Active)
+        {
+            user.Active = false;
+            user.UpdatedAt = DatabaseTime();
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        await relatedData.DeleteAsync(user.Id, user.KeycloakSubject, accessToken, cancellationToken);
         db.Users.Remove(user);
         await db.SaveChangesAsync(cancellationToken);
     }

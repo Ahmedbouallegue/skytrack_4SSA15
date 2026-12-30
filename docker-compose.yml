@@ -279,6 +279,8 @@ services:
       Keycloak__Issuer: http://localhost:8089/realms/skytrack
       Keycloak__Url: http://keycloak:8080
       Keycloak__ClientSecret: ${SKYTRACK_USER_SERVICE_CLIENT_SECRET:-}
+      ProfileCleanup__AlertServiceUrl: http://alert-notification-service:8083
+      ProfileCleanup__PreferencesServiceUrl: http://analytics-preferences-service:8085
       Keycloak__JwksUri: http://keycloak:8080/realms/skytrack/protocol/openid-connect/certs
       Eureka__Url: http://eureka:8761/eureka/
       Eureka__AdvertiseHost: user-service

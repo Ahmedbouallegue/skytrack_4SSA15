@@ -41,6 +41,7 @@ public class GatewaySecurityConfig {
                                 .hasAnyAuthority("ROLE_ADMIN", "ROLE_USER", "LOCATION_READ")
                         .pathMatchers(HttpMethod.GET, "/api/forecasts/**", "/api/alerts/**", "/api/stations/**",
                                 "/api/events/**", "/api/analytics/**").hasAnyRole("ADMIN", "USER")
+                        .pathMatchers("/api/events/*/registrations/me").hasAnyRole("ADMIN", "USER")
                         .pathMatchers("/api/**").hasRole("ADMIN")
                         .anyExchange().denyAll())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(

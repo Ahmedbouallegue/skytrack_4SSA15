@@ -65,6 +65,7 @@ Keycloak remains authoritative for credentials and roles. The README's original 
 | `POST /api/users` | Admin | 201 with an unlinked profile and Location header |
 | `PUT /api/users/{id}` | Admin | 200 with updated profile. Use `active: true` to reactivate |
 | `DELETE /api/users/{id}` | Admin | 204 after soft deactivation, or 404 |
+| `DELETE /api/users/{id}/permanent` | Admin | 204 after deleting the Keycloak account and the profile, 404, 409 for an administrator, including the caller, or 503 if Keycloak is unavailable. Requires `SKYTRACK_USER_SERVICE_CLIENT_SECRET` and `update_realm.py --apply` |
 | `GET /api/users/me` | Admin or user | 200 for an active profile, including on initial provisioning. 403 when inactive or required identity claims are invalid, 409 for an identity conflict, or 404 when a legacy verified account needs to supply names |
 | `PUT /api/users/me` | Admin or user | 200 after linking, creating or updating an owned profile |
 | `GET /health/users` | Public | Gateway routes to database-backed `/actuator/health` |

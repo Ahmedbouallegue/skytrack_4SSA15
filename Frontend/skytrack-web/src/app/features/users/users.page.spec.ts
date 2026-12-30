@@ -34,6 +34,19 @@ describe('SkyTrack user pages', () => {
     expect(fixture.nativeElement.querySelector('#managed-email').readOnly).toBe(true);
   });
 
+  it('deletes a user only after confirmation', () => {
+    const fixture = TestBed.createComponent(UsersPage);
+    http.expectOne('/api/users').flush([profile]);
+    fixture.detectChanges();
+    fixture.nativeElement.querySelector('[aria-label="Supprimer demo"]').click();
+    fixture.detectChanges();
+    http.expectNone('/api/users/42/permanent');
+    fixture.nativeElement.querySelector('st-modal form').dispatchEvent(new Event('submit'));
+    http.expectOne({ url: '/api/users/42/permanent', method: 'DELETE' }).flush(null);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('tbody').textContent).not.toContain('demo@example.invalid');
+  });
+
   it('associates a missing personal profile using names only', () => {
     const fixture = TestBed.createComponent(MyProfilePage);
     http.expectOne('/api/users/me').flush(null, { status: 404, statusText: 'Not Found' });

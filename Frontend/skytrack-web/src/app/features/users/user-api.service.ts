@@ -30,6 +30,8 @@ export class UserApiService {
   create(profile: SaveUser) { return this.http.post<UserProfile>(this.url, profile); }
   update(id: number, profile: SaveUser) { return this.http.put<UserProfile>(`${this.url}/${id}`, profile); }
   deactivate(id: number) { return this.http.delete<void>(`${this.url}/${id}`); }
+  /** Supprime le profil et le compte Keycloak. Irréversible. */
+  delete(id: number) { return this.http.delete<void>(`${this.url}/${id}/permanent`); }
   getMine() {
     return this.http.get<UserProfile>(`${this.url}/me`, {
       context: new HttpContext().set(EXPECTED_NOT_FOUND, true),

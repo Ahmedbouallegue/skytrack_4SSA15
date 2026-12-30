@@ -23,6 +23,12 @@ builder.Services.AddDbContext<UsersDbContext>(options =>
     options.UseNpgsql(connection));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<ProfileService>();
+builder.Services.AddSingleton<DeletedSubjects>();
+builder.Services.AddHttpClient<KeycloakAccounts>(client =>
+{
+    client.BaseAddress = new Uri(builder.Configuration["Keycloak:Url"]!.TrimEnd('/') + "/");
+    client.Timeout = TimeSpan.FromSeconds(5);
+});
 builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<ProfileErrors>();

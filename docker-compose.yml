@@ -277,6 +277,8 @@ services:
       UserDatabase__Password: ${USER_DB_PASSWORD:-}
       UserDatabase__Host: user-db
       Keycloak__Issuer: http://localhost:8089/realms/skytrack
+      Keycloak__Url: http://keycloak:8080
+      Keycloak__ClientSecret: ${SKYTRACK_USER_SERVICE_CLIENT_SECRET:-}
       Keycloak__JwksUri: http://keycloak:8080/realms/skytrack/protocol/openid-connect/certs
       Eureka__Url: http://eureka:8761/eureka/
       Eureka__AdvertiseHost: user-service

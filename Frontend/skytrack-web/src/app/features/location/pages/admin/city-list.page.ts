@@ -2,6 +2,7 @@ import { AuthService } from '../../../../core/auth/auth.service';
 import { DecimalPipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
 import { EmptyStateComponent } from '../../../../shared/components/empty-state';
 import { ModalComponent } from '../../../../shared/components/modal';
@@ -11,7 +12,7 @@ import { City, CityRequest, Region } from '../../models/location.model';
 
 @Component({
   selector: 'app-city-list-page',
-  imports: [DecimalPipe, ReactiveFormsModule, EmptyStateComponent, ModalComponent, PageHeaderComponent],
+  imports: [DecimalPipe, ReactiveFormsModule, RouterLink, EmptyStateComponent, ModalComponent, PageHeaderComponent],
   templateUrl: './city-list.page.html',
 })
 export class CityListPage {

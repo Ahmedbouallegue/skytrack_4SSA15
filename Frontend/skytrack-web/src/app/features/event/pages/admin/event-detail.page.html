@@ -1,0 +1,101 @@
+<st-page-header [heading]="details()?.event?.name ?? 'Événement'" [sub]="details()?.event?.description || 'Détail, météo du jour J et inscriptions.'">
+  <a class="btn btn-light" routerLink="/admin/evenements"><i class="bi bi-arrow-left" aria-hidden="true"></i>Retour</a>
+  <button class="btn btn-light" type="button" (click)="load()"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Actualiser</button>
+</st-page-header>
+
+@if (details(); as d) {
+  <div class="row g-4">
+    <div class="col-xl-6">
+      <section class="card h-100" aria-labelledby="info-title">
+        <div class="card-header"><h2 class="section-title" id="info-title">Informations</h2><app-event-status [event]="d.event" /></div>
+        <div class="card-body">
+          <dl class="kv">
+            <dt>Ville</dt><dd>{{ d.city ? d.city.name + ' (' + d.city.regionName + ')' : 'Ville n° ' + d.event.cityId }}</dd>
+            <dt>Début</dt><dd>{{ d.event.startDate | date: 'dd/MM/yyyy HH:mm' }}</dd>
+            @if (auth.isAdmin()) { <dt>Organisateur</dt><dd>{{ userName(d.event.organizerId) }}</dd> }
+            <dt>Inscrits</dt><dd>{{ d.event.registeredCount }} / {{ d.event.capacity }}</dd>
+            <dt>Places libres</dt><dd>{{ d.event.remainingPlaces }}</dd>
+          </dl>
+          <div class="progress mt-3" role="progressbar" aria-label="Remplissage" [attr.aria-valuenow]="fill(d.event)" aria-valuemin="0" aria-valuemax="100">
+            <div class="progress-bar" [style.width.%]="fill(d.event)"></div>
+          </div>
+          @if (registered() !== null && status() !== 'past') {
+            <div class="mt-4">
+              @if (registered()) {
+                <p class="small mb-2"><i class="bi bi-check-circle-fill text-success" aria-hidden="true"></i> Vous êtes inscrit à cet événement.</p>
+                <button type="button" class="btn btn-danger-soft" [disabled]="busy()" (click)="toggleMine()">Annuler mon inscription</button>
+              } @else {
+                <button type="button" class="btn btn-primary" [disabled]="busy() || status() === 'full'" (click)="toggleMine()">{{ status() === 'full' ? 'Événement complet' : 'M’inscrire' }}</button>
+              }
+            </div>
+          }
+        </div>
+      </section>
+    </div>
+
+    <div class="col-xl-6">
+      <section class="card h-100" aria-labelledby="meteo-title">
+        <div class="card-header"><div><h2 class="section-title" id="meteo-title">Météo du jour J</h2><p class="card-sub">{{ d.weather.date | date: 'dd/MM/yyyy' }}</p></div></div>
+        <div class="card-body">
+          @switch (d.weather.status) {
+            @case ('AVAILABLE') {
+              @for (w of d.weather.warnings; track w) {
+                <p class="alert alert-warning py-2" role="alert"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> {{ w }}</p>
+              }
+              <p class="fw-semibold">{{ d.weather.summary }}</p>
+              <dl class="kv">
+                <dt>Température</dt><dd>{{ d.weather.temperature === null ? '–' : (d.weather.temperature | number: '1.0-1') + ' °C' }}</dd>
+                <dt>Vent</dt><dd>{{ d.weather.windSpeed === null ? '–' : (d.weather.windSpeed | number: '1.0-1') + ' km/h' }}</dd>
+                <dt>Humidité</dt><dd>{{ d.weather.humidity === null ? '–' : (d.weather.humidity | number: '1.0-0') + ' %' }}</dd>
+                <dt>Pression</dt><dd>{{ d.weather.pressure === null ? '–' : (d.weather.pressure | number: '1.0-0') + ' hPa' }}</dd>
+              </dl>
+            }
+            @case ('NOT_FOUND') { <p class="mb-0">Aucune prévision pour cette ville à cette date.</p> }
+            @default { <p class="mb-0">Le service de prévisions est momentanément indisponible.</p> }
+          }
+        </div>
+      </section>
+    </div>
+
+    @if (auth.isAdmin()) {
+      <div class="col-12">
+        <section class="card table-card" aria-labelledby="reg-title">
+          <div class="card-header">
+            <div><h2 class="section-title" id="reg-title">Participants</h2><p class="card-sub">{{ d.event.registeredCount }} sur {{ d.event.capacity }} places</p></div>
+            @if (status() === 'open') {
+              <div class="filter-bar">
+                <label class="visually-hidden" for="reg-user">Utilisateur à inscrire</label>
+                <select class="form-select" id="reg-user" [formControl]="participant">
+                  <option [ngValue]="null">Choisir un utilisateur…</option>
+                  @for (u of candidates(); track u.id) { <option [ngValue]="u.id">{{ u.firstName }} {{ u.lastName }} ({{ u.username }})</option> }
+                </select>
+                <button type="button" class="btn btn-primary" [disabled]="busy() || participant.value === null" (click)="addParticipant()"><i class="bi bi-person-plus" aria-hidden="true"></i>Inscrire</button>
+              </div>
+            }
+          </div>
+          <div class="table-responsive">
+            <table class="table table-hover">
+              <thead><tr><th scope="col">Participant</th><th scope="col">Inscrit le</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+              <tbody>
+                @for (r of registrations(); track r.id) {
+                  <tr>
+                    <td class="cell-main">{{ userName(r.userId) }}</td>
+                    <td class="small">{{ r.registeredAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+                    <td class="text-end"><button type="button" class="btn btn-sm btn-danger-soft btn-icon" [attr.aria-label]="'Annuler l’inscription de ' + userName(r.userId)" (click)="askCancel(cancelModal, r)"><i class="bi bi-x-lg" aria-hidden="true"></i></button></td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+            @if (!registrations().length) { <st-empty-state label="Aucune inscription" [failed]="regsFailed()" /> }
+          </div>
+        </section>
+      </div>
+    }
+  </div>
+} @else {
+  <section class="card"><st-empty-state label="Chargement…" [failed]="failed()" /></section>
+}
+
+<st-modal #cancelModal heading="Annuler l’inscription ?" submitLabel="Confirmer" [danger]="true" [action]="confirmCancel" (done)="load()">
+  <p class="mb-0">{{ toCancel() ? userName(toCancel()!.userId) : '' }} perdra sa place.</p>
+</st-modal>

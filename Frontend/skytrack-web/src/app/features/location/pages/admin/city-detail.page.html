@@ -1,0 +1,91 @@
+<st-page-header [heading]="city()?.name ?? 'Ville'" [sub]="city() ? city()!.regionName + ', ' + city()!.country : 'Détail de la ville'">
+  <a class="btn btn-light" routerLink="/admin/villes"><i class="bi bi-arrow-left" aria-hidden="true"></i>Retour</a>
+  <button class="btn btn-light" type="button" (click)="load()"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i>Actualiser</button>
+</st-page-header>
+
+@if (city(); as c) {
+  <div class="row g-4">
+    <div class="col-xl-4">
+      <section class="card h-100" aria-labelledby="info-title">
+        <div class="card-header"><h2 class="section-title" id="info-title">Localisation</h2></div>
+        <div class="card-body">
+          <dl class="kv">
+            <dt>Région</dt><dd>{{ c.regionName }}</dd>
+            <dt>Pays</dt><dd>{{ c.country }}</dd>
+            <dt>Latitude</dt><dd>{{ c.latitude | number: '1.4-4' }}</dd>
+            <dt>Longitude</dt><dd>{{ c.longitude | number: '1.4-4' }}</dd>
+          </dl>
+          <a class="btn btn-light mt-3" [href]="mapUrl(c)" target="_blank" rel="noopener noreferrer"><i class="bi bi-map" aria-hidden="true"></i>Voir sur OpenStreetMap</a>
+        </div>
+      </section>
+    </div>
+
+    <div class="col-xl-8">
+      <section class="card table-card h-100" aria-labelledby="meteo-title">
+        <div class="card-header"><h2 class="section-title" id="meteo-title">Prévisions à venir</h2><a class="btn btn-sm btn-light" routerLink="/admin/previsions">Toutes les prévisions</a></div>
+        <div class="table-responsive">
+          <table class="table table-hover">
+            <thead><tr><th scope="col">Date</th><th scope="col">Résumé</th><th scope="col" class="num">Temp.</th><th scope="col" class="num">Humidité</th><th scope="col" class="num">Vent</th></tr></thead>
+            <tbody>
+              @for (f of forecasts().items; track f.id) {
+                <tr>
+                  <td class="text-nowrap">{{ f.date | date: 'dd/MM/yyyy' }}</td>
+                  <td class="cell-main">{{ f.summary }}</td>
+                  <td class="num">{{ f.weatherDetail.temperature | number: '1.0-1' }} °C</td>
+                  <td class="num">{{ f.weatherDetail.humidity | number: '1.0-1' }} %</td>
+                  <td class="num">{{ f.weatherDetail.windSpeed | number: '1.0-1' }} km/h</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          @if (!forecasts().items.length) { <st-empty-state [label]="forecasts().loading ? 'Chargement…' : 'Aucune prévision à venir'" [failed]="forecasts().failed" /> }
+        </div>
+      </section>
+    </div>
+
+    <div class="col-xl-6">
+      <section class="card table-card h-100" aria-labelledby="alert-title">
+        <div class="card-header"><h2 class="section-title" id="alert-title">Alertes</h2><a class="btn btn-sm btn-light" routerLink="/admin/alertes">Toutes les alertes</a></div>
+        <div class="table-responsive">
+          <table class="table table-hover">
+            <thead><tr><th scope="col">Type</th><th scope="col">Gravité</th><th scope="col">Créée le</th></tr></thead>
+            <tbody>
+              @for (a of alerts().items; track a.id) {
+                <tr>
+                  <td class="cell-main">{{ a.type }}</td>
+                  <td><st-status-chip [severity]="a.severity" /></td>
+                  <td class="small text-nowrap">{{ a.createdAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          @if (!alerts().items.length) { <st-empty-state [label]="alerts().loading ? 'Chargement…' : 'Aucune alerte'" [failed]="alerts().failed" /> }
+        </div>
+      </section>
+    </div>
+
+    <div class="col-xl-6">
+      <section class="card table-card h-100" aria-labelledby="event-title">
+        <div class="card-header"><h2 class="section-title" id="event-title">Événements à venir</h2><a class="btn btn-sm btn-light" routerLink="/admin/evenements">Tous les événements</a></div>
+        <div class="table-responsive">
+          <table class="table table-hover">
+            <thead><tr><th scope="col">Événement</th><th scope="col">Date</th><th scope="col">Places libres</th><th scope="col">Statut</th></tr></thead>
+            <tbody>
+              @for (e of events().items; track e.id) {
+                <tr>
+                  <td><a class="cell-main text-decoration-none" [routerLink]="['/admin/evenements', e.id]">{{ e.name }}</a></td>
+                  <td class="small text-nowrap">{{ e.startDate | date: 'dd/MM/yyyy HH:mm' }}</td>
+                  <td class="tabular">{{ e.remainingPlaces }} / {{ e.capacity }}</td>
+                  <td><app-event-status [event]="e" /></td>
+                </tr>
+              }
+            </tbody>
+          </table>
+          @if (!events().items.length) { <st-empty-state [label]="events().loading ? 'Chargement…' : 'Aucun événement à venir'" [failed]="events().failed" /> }
+        </div>
+      </section>
+    </div>
+  </div>
+} @else {
+  <section class="card"><st-empty-state label="Chargement…" [failed]="failed()" /></section>
+}

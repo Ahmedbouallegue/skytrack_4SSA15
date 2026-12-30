@@ -57,11 +57,12 @@
             @for (c of cities(); track c.id) {
               <tr>
                 <td><span class="id-chip">{{ c.id }}</span></td>
-                <td class="cell-main">{{ c.name }}</td>
+                <td><a class="cell-main text-decoration-none" [routerLink]="['/admin/villes', c.id]">{{ c.name }}</a></td>
                 <td><span class="badge-soft">{{ c.regionName }}</span></td>
                 <td class="num font-mono small">{{ c.latitude | number: '1.4-4' }}</td>
                 <td class="num font-mono small">{{ c.longitude | number: '1.4-4' }}</td>
                 <td class="text-end text-nowrap">
+                  <a class="btn btn-sm btn-light btn-icon" [routerLink]="['/admin/villes', c.id]" [attr.aria-label]="'Détails de ' + c.name"><i class="bi bi-eye" aria-hidden="true"></i></a>
                   @if (auth.isAdmin()) {
                     <button type="button" class="btn btn-sm btn-light btn-icon" [attr.aria-label]="'Modifier ' + c.name" (click)="openCity(cityModal, c.id)"><i class="bi bi-pencil" aria-hidden="true"></i></button>
                   }

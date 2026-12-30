@@ -5,10 +5,6 @@ import java.time.Instant;
 import com.influxdb.annotations.Column;
 import com.influxdb.annotations.Measurement;
 
-import jakarta.validation.constraints.DecimalMax;
-import jakarta.validation.constraints.DecimalMin;
-import jakarta.validation.constraints.NotNull;
-
 @Measurement(name = "sensor_measurements")
 public class SensorMeasurement {
 
@@ -18,21 +14,12 @@ public class SensorMeasurement {
     @Column(name = "stationId", tag = true)
     private String stationId;
 
-    @NotNull
-    @DecimalMin("-100")
-    @DecimalMax("100")
     @Column(name = "temperature")
     private Double temperature;
 
-    @NotNull
-    @DecimalMin("0")
-    @DecimalMax("100")
     @Column(name = "humidity")
     private Double humidity;
 
-    @NotNull
-    @DecimalMin("0")
-    @DecimalMax("10000")
     @Column(name = "rainfall")
     private Double rainfall;
 

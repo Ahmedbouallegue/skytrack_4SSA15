@@ -35,9 +35,10 @@ import com.influxdb.exceptions.InfluxException;
 import com.skytrack.iot.entity.Station;
 import com.skytrack.iot.producer.SensorProducer;
 import com.skytrack.iot.repository.SensorRepository;
+import com.skytrack.iot.service.StationService;
 
 @WebMvcTest(StationController.class)
-@Import({SecurityConfig.class, SensorProducer.class})
+@Import({SecurityConfig.class, SensorProducer.class, StationService.class})
 @WithMockUser(roles = "ADMIN")
 class StationControllerTest {
 

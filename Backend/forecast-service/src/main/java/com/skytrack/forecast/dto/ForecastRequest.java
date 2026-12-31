@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
@@ -30,5 +31,15 @@ public record ForecastRequest(
         @Schema(description = "Détails atmosphériques (sous-document embarqué)")
         @NotNull(message = "weatherDetail est obligatoire")
         @Valid
-        WeatherDetailRequest weatherDetail) {
+        WeatherDetailRequest weatherDetail,
+
+        @Schema(description = "Station IoT source (facultatif) : doit exister et avoir envoyé une mesure depuis 24 h",
+                example = "1")
+        @Pattern(regexp = "[A-Za-z0-9_-]{1,64}", message = "stationId invalide")
+        String stationId) {
+
+    /** Prévision sans station IoT. */
+    public ForecastRequest(Long cityId, LocalDate date, String summary, WeatherDetailRequest weatherDetail) {
+        this(cityId, date, summary, weatherDetail, null);
+    }
 }

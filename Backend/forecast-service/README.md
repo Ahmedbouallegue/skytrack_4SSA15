@@ -96,8 +96,9 @@ Exemple de réponse de `GET /api/forecasts/{id}/details` :
 |---|---|---|---|
 | **Appelé par** | Frontend Angular (via l'API Gateway) | Prévisions (JSON) | Synchrone, REST |
 | **Appelle** | Location Service (`GET /api/cities/{id}`) | Envoie `cityId`, reçoit `{ id, name, … }` | Synchrone, OpenFeign |
+| **Appelle** | IoT Sensor Service (`GET /api/stations/{id}`, `GET /api/stations/{id}/measurements`) | Envoie `stationId`, reçoit la station et ses mesures des 24 dernières heures | Synchrone, OpenFeign |
 
-Le Forecast Service n'est appelé par aucun autre microservice et n'appelle ni le User Service, ni l'Alert, ni l'IoT, ni l'Analytics Service.
+Le Forecast Service n'est appelé par aucun autre microservice et n'appelle ni le User Service, ni l'Alert, ni l'Analytics Service.
 
 ### Pourquoi synchrone (OpenFeign) ?
 
@@ -110,12 +111,101 @@ Dans les deux cas, la réponse est nécessaire pour répondre au client : un éc
 
 Protection par **timeout** (2 s) et **circuit breaker** (Resilience4j) sur le client Feign :
 
-| Opération | Comportement prévu |
+| Opération | Comportement |
 |---|---|
 | Lecture simple (`GET /api/forecasts`, `/{id}`) | **Aucun impact** : n'appelle pas le Location Service. |
 | Lecture enrichie (`GET /{id}/details`) | **Mode dégradé** : la prévision est renvoyée avec `cityName: null` (`200`). La météo reste consultable. |
 | Création (`POST`) | **Refus** avec `503 Service Unavailable` : on n'enregistre pas une prévision dont la ville n'a pas pu être vérifiée. |
-| Modification / suppression | Pas d'appel externe (le `cityId` n'est pas modifiable), donc aucun impact. |
+| Modification (`PUT`) | La ville est revérifiée (elle a pu être supprimée) : `404` ou `503` comme à la création. |
+| Suppression | Pas d'appel au Location Service. |
+
+Implémentation : `client/LocationClient` (interface `@FeignClient(name = "location-service", configuration = CallerBearer.class)`) et `client/LocationGateway`, qui entoure l'appel du circuit breaker `location` (Resilience4j). Un `404` du Location Service n'est pas compté comme un échec : il signifie simplement que la ville n'existe pas.
+
+Tests réalisés avec le vrai Location Service (enregistré dans Eureka) :
+
+| Scénario | Résultat |
+|---|---|
+| `POST` avec une ville existante | `201 Created` |
+| `POST` avec `cityId` inexistant (999) | `404` — « Ville introuvable dans le Location Service : 999 » |
+| `GET /{id}/details` | `200`, `"cityName": "Tunis"` |
+| Location Service arrêté → `POST` | `503` en ~2 s (timeout) |
+| Location Service arrêté → `GET /{id}/details` | `200`, `"cityName": null` (mode dégradé) |
+
+Au démarrage, le Forecast Service peut répondre `503` pendant ~30 s si le Location Service vient d'être lancé : le temps que le registre Eureka local soit rafraîchi.
+
+### Atelier « Communication synchrone » : second client OpenFeign (IoT Sensor Service)
+
+Une prévision peut indiquer la **station IoT** qui a servi de source (`stationId`, facultatif).
+Le Forecast Service joue alors le rôle de **consommateur** de deux fournisseurs, retrouvés **par leur nom Eureka** :
+
+| Client Feign | Nom Eureka | Méthodes | DTO |
+|---|---|---|---|
+| `LocationClient` | `location-service` | `GET /api/cities/{id}` | `CityDto(id, name, country)` |
+| `IotClient` | `iot-sensor-service` | `GET /api/stations/{id}`, `GET /api/stations/{id}/measurements` | `StationDto(id, name)`, `MeasurementDto(timestamp, stationId, temperature, humidity, rainfall)` |
+
+Règles à la création (et à la modification si `stationId` change) :
+
+| N° | Règle | Erreur |
+|---|---|---|
+| 1 | Une seule prévision par ville et par date | `409 Conflict` |
+| 2 | La ville doit exister (Location) | `404 Not Found` |
+| 3 | La station, si indiquée, doit exister (IoT) | `404 Not Found` |
+| 4 | La station doit avoir envoyé au moins une mesure depuis 24 h (station « active ») | `409 Conflict` |
+| 5 | Validation des données (`summary`, `weatherDetail`, format de `stationId`) | `400 Bad Request` |
+
+Erreurs distantes :
+
+| Situation | Exception | Réponse |
+|---|---|---|
+| Ville ou station introuvable | `FeignException.NotFound` | `404` |
+| Service arrêté, absent d'Eureka ou trop lent | `RetryableException` / `FeignException` / timeout (circuit breaker) | `503` |
+| Réponse JSON illisible pour le DTO | `DecodeException` | `502 Bad Gateway` |
+
+`GET /api/forecasts/{id}/details` est enrichi par **deux appels Feign** : `cityName` (Location) + `station` et
+`latestMeasurement` (IoT). Chaque partie vaut `null` si le service correspondant ne répond pas (mode dégradé).
+
+Les appels Feign apparaissent dans la console (`logger-level=basic`) :
+```
+[LocationClient#getCity] ---> GET http://location-service/api/cities/2 HTTP/1.1
+[LocationClient#getCity] <--- HTTP/1.1 200 (6ms)
+[IotClient#getStation] ---> GET http://iot-sensor-service/api/stations/1 HTTP/1.1
+[IotClient#getStation] <--- HTTP/1.1 200 (12ms)
+[IotClient#getMeasurements] ---> GET http://iot-sensor-service/api/stations/1/measurements HTTP/1.1
+[IotClient#getMeasurements] <--- HTTP/1.1 200 (20ms)
+```
+
+Tests réalisés (Eureka, Location, IoT, API Gateway et Keycloak démarrés) :
+
+| N° | Scénario | Résultat |
+|---|---|---|
+| 1 | Ville 2 + station `1` (une mesure récente) | `201 Created` |
+| 2 | Même ville, même date | `409` — « Une prévision existe déjà pour la ville 2 à la date 2026-12-28 » |
+| 3 | Station `st-vide` (aucune mesure) | `409` — « La station st-vide n'a envoyé aucune mesure depuis 24 h » |
+| 4 | Station `inconnue` / ville 999 | `404` |
+| 5 | IoT arrêté → `POST` avec station | `503` ; sans station : `201` (IoT non appelé) ; `/details` : `station: null` |
+| 6 | Console du Forecast Service | lignes `---> GET http://iot-sensor-service/...` visibles |
+| – | `/details` | `"cityName": "Ariana"`, `"station": {"id":"1","name":"lpp"}`, `"latestMeasurement": {...}` |
+
+Tests automatisés : `IotGatewayTest` (404 → vide, service arrêté → 503, JSON illisible → 502, dernière mesure)
+et `ForecastServiceTest` (règles 3 et 4, IoT indisponible, détails enrichis et mode dégradé). 31 tests, tous verts.
+
+Si une mesure arrive sans `timestamp`, la dernière mesure retenue est la dernière de la liste (triée par date côté IoT).
+
+#### Démo sur la stack Docker complète
+
+Le script [`demo/demo-openfeign.ps1`](demo/demo-openfeign.ps1) rejoue tous les scénarios via l'API Gateway,
+avec de vrais tokens Keycloak (comptes `skytrack-admin` et `skytrack-user`) :
+
+```powershell
+docker compose --env-file .env.keycloak.local up -d --build
+powershell -ExecutionPolicy Bypass -File Backend/forecast-service/demo/demo-openfeign.ps1
+```
+
+Résultat obtenu (stack Docker de `main`, 30/12/2026) : **9 / 9 scénarios conformes**
+(401 sans token, 403 rôle USER, 201, 409 doublon, 409 station sans mesure, 404 station, 404 ville,
+200 `/details` avec `cityName`, `station` et `latestMeasurement`, 204 suppression).
+IoT arrêté (`docker compose stop iot-sensor-service`) : `POST` avec station **503**, sans station **201**,
+`/details` → `station: null`.
 
 ## 5. Lancement
 
@@ -206,6 +296,50 @@ Le service n'a pas encore d'API métier : les requêtes mesurées sont des appel
 | Eureka, service DOWN | ![Eureka DOWN](docs/captures/eureka-down.png) |
 | `/actuator/info` | ![info](docs/captures/info.png) |
 | `/actuator/metrics/http.server.requests` | ![metrics](docs/captures/metrics.png) |
+
+## 7. Sécurité (Keycloak, OAuth2 Resource Server)
+
+Le service utilise la **sécurité commune de SkyTrack** : realm Keycloak `skytrack`, importé par `docker compose`
+depuis [`docker/keycloak/skytrack-realm.json`](../../docker/keycloak/skytrack-realm.json).
+`SkyTrackAuthorities` lit les rôles du client `analytics-preferences-service` et les convertit en `ROLE_ADMIN` / `ROLE_USER`,
+pour les tokens émis pour `skytrack-web` (front Angular) ou `analytics-preferences-service` ; l'audience `skytrack-api` est exigée.
+
+| Requête | Accès |
+|---|---|
+| `GET /actuator/health`, `/swagger-ui.html`, `/v3/api-docs/**` | public |
+| `/actuator/**` (autres) | `ADMIN` |
+| `GET /api/forecasts`, `GET /api/forecasts/{id}`, `GET /api/forecasts/{id}/details` | `USER` ou `ADMIN` |
+| `POST`, `PUT`, `DELETE /api/forecasts/**` | `ADMIN` (`@PreAuthorize`) |
+
+**Propagation du token** : Location et IoT sont eux aussi sécurisés. `CallerBearer` (intercepteur Feign) ajoute le token
+de l'utilisateur à chaque appel OpenFeign. Le circuit breaker est configuré sans pool de threads
+(`spring.cloud.circuitbreaker.resilience4j.disable-thread-pool=true`) : l'appel Feign reste sur le thread de la requête,
+où se trouve le token ; sinon Location et IoT répondraient `401`.
+
+| Propriété | Variable | Défaut |
+|---|---|---|
+| `spring.security.oauth2.resourceserver.jwt.issuer-uri` | `SKYTRACK_ISSUER_URI` | `http://localhost:8089/realms/skytrack` |
+| `spring.security.oauth2.resourceserver.jwt.jwk-set-uri` | `SKYTRACK_JWK_SET_URI` | `http://localhost:8089/realms/skytrack/protocol/openid-connect/certs` |
+
+### Obtenir un token (Postman ou PowerShell)
+
+Comptes de démonstration : `skytrack-admin` (ADMIN) et `skytrack-user` (USER), mots de passe définis dans
+`.env.keycloak.local` (copie locale de `.env.keycloak.example`, non versionnée).
+
+```powershell
+$token = (Invoke-RestMethod -Method Post http://localhost:8089/realms/skytrack/protocol/openid-connect/token -Body @{
+  grant_type = 'password'; client_id = 'analytics-preferences-service'; client_secret = '<SKYTRACK_ANALYTICS_CLIENT_SECRET>'
+  username = 'skytrack-admin'; password = '<SKYTRACK_DEMO_ADMIN_PASSWORD>' }).access_token
+Invoke-RestMethod http://localhost:8080/api/forecasts -Headers @{ Authorization = "Bearer $token" }
+```
+
+Swagger : bouton **Authorize**, coller l'access token.
+
+### Résultats des tests
+
+- Tests automatisés (`ForecastSecurityTest`, MockMvc + JWT simulés, vrai `SkyTrackAuthorities`) : sans token 401,
+  lecture avec USER 200, création avec USER 403, création avec ADMIN 201, token d'un client inconnu 403.
+- Test réel : voir la démo de la section 4 (stack Docker complète, 9 / 9).
 
 ### Équipe SkyTrack
 

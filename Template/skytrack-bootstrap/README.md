@@ -1,11 +1,35 @@
 # SkyTrack — template UI Bootstrap
 
-Maquette HTML statique de l'interface SkyTrack, **non intégrée** au frontend Angular.
+Maquette HTML de l'interface SkyTrack, **non intégrée** au frontend Angular.
 Elle sert de référence visuelle et de base de code pour les composants Angular à venir.
+
+**Données réelles :** la page back-office **Prévisions** (`backoffice/forecasts.html`) est branchée sur le backend via l'API Gateway.
+Les autres pages utilisent encore les données fictives de `assets/js/data.js`.
 
 ## Lancer
 
 Aucune installation : ouvrir `index.html` dans un navigateur. Cette page permet de choisir l'espace à ouvrir.
+
+### Page Prévisions connectée au backend
+
+Le navigateur appelle l'API Gateway : la page doit être servie en HTTP (un fichier ouvert par double-clic a l'origine `null`, refusée par la configuration CORS du gateway).
+
+```bash
+cd Template/skytrack-bootstrap
+python -m http.server 5500
+```
+
+Puis ouvrir http://localhost:5500/backoffice/forecasts.html (toute adresse `http://localhost:<port>` est acceptée).
+
+| Prérequis | Rôle |
+|---|---|
+| Eureka (8761), API Gateway (8080) | point d'entrée unique, CORS géré au gateway |
+| Forecast Service + MongoDB | liste, détail, création, modification, suppression |
+| Location Service + PostgreSQL | noms des villes ; vérification de la ville à la création |
+
+Gateway sur un autre port : `forecasts.html?api=http://localhost:8090` (mémorisé dans le navigateur).
+
+Si le Location Service est arrêté, la liste reste affichée (« Ville #id »), le détail passe en mode dégradé (`cityName: null`) et la création est refusée (`503`). Les erreurs de l'API (`404` ville inconnue, `409` doublon, `400` données invalides) s'affichent dans le formulaire.
 Bootstrap, Bootstrap Icons, Chart.js et les polices sont chargés depuis un CDN (connexion internet requise).
 
 `login.html` propose trois comptes de démonstration. L'utilisateur arrive sur le front-office ; l'administrateur et le prévisionniste arrivent sur le back-office.
@@ -28,7 +52,7 @@ Site public avec une navigation en haut, qui devient une barre d'onglets en bas 
 | Page | Fichier | Microservice représenté |
 |---|---|---|
 | Tableau de bord | `index.html` | tous (vue d'ensemble + santé `/actuator/health`) |
-| Prévisions | `forecasts.html` | Forecast Service — `Forecast` + `WeatherDetail` (liste, détail, création, modification, suppression) |
+| Prévisions | `forecasts.html` | Forecast Service — `Forecast` + `WeatherDetail` (liste, détail, création, modification, suppression) — **données réelles via l'API Gateway** |
 | Alertes et notifications | `alerts.html` | Alert & Notification Service — `Alert` 1..* `Notification`, déclencher et clôturer |
 | Stations IoT | `stations.html` | IoT Sensor Service — `Station` 1..* `SensorMeasurement` |
 | Analyses | `analytics.html` | Analytics & Preferences — `HistoricalLog` |
